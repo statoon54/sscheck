@@ -125,3 +125,132 @@ cfgErrPort: Must be empty or between 1 and 65535
 cfgErrProxy: Must be an http, https or socks5 URL with a host
 cfgErrHeaders: A header name must not be empty
 cfgErrTheme: Must be system, light or dark
+resSubtitle:
+  message: "Scan results, one server per row."
+  description: "Subtitle under the title of the Results screen."
+resRescan:
+  message: "Run again"
+  description: "Button that scans the listed servers again."
+resExport:
+  message: "Export to Excel…"
+  description: "Button that exports the results to an Excel workbook."
+resProgressRunning:
+  message: "Scanning — {done, number} / {total, number} servers"
+  description: "Progress while the scan runs: servers done out of the total."
+resProgressDone:
+  message: "Done — {done, number} / {total, number} servers"
+  description: "Progress once the scan is over: servers done out of the total."
+resCounts:
+  message: "✓ {ok, number} succeeded · ✗ {failed, plural, one {# error} other {# errors}}"
+  description: "Servers scanned successfully and servers that failed."
+resProgressLabel:
+  message: "Scan progress"
+  description: "Names the progress bar for assistive technology."
+resColSite:
+  message: "Site"
+  description: "Column of the results table: the server."
+resColStatus:
+  message: "Status"
+  description: "Column of the results table: the HTTP status."
+resColScore:
+  message: "Score"
+  description: "Column of the results table: the score."
+resColGrade:
+  message: "Grade"
+  description: "Column of the results table: the grade."
+resColMissing:
+  message: "Missing"
+  description: "Column of the results table: how many headers are missing."
+resStatusError:
+  message: "Error"
+  description: "Status shown for a server that could not be reached."
+resAverage:
+  message: "Average ({count, plural, one {# site} other {# sites}}) {score, number}"
+  description: "Footer of the results table: the average score of the reachable sites."
+resEmpty:
+  message: "No scan yet — import servers"
+  description: "Shown on the Results screen before any scan."
+resNoSelection:
+  message: "Select a site to see its details."
+  description: "Shown in the detail panel while no row is selected."
+resDetailLabel:
+  message: "Site details"
+  description: "Names the detail panel for assistive technology."
+resTableLabel:
+  message: "Scan results"
+  description: "Names the results table for assistive technology."
+resUrlStatus:
+  message: "{url} · {status}"
+  description: "Under the site's name: its effective URL and HTTP status."
+resPoints:
+  message: "{score, plural, one {# point} other {# points}}"
+  description: "The score under the grade."
+resPresent:
+  message: "Present"
+  description: "Section of the detail panel: the headers the site sends."
+resMissingTitle:
+  message: "Missing"
+  description: "Section of the detail panel: the headers the site lacks."
+resRules:
+  message: "Rules applied"
+  description: "Section of the detail panel: the scoring rules."
+resRuleNotApplied:
+  message: "{description} (not applied)"
+  description: "A bonus rule that did not apply."
+resInfo:
+  message: "Information disclosure"
+  description: "Section of the detail panel."
+resCache:
+  message: "Cache headers"
+  description: "Section of the detail panel."
+resCookies:
+  message: "Cookies"
+  description: "Section of the detail panel."
+resCORS:
+  message: "CORS"
+  description: "Section of the detail panel."
+resRedirection:
+  message: "Redirection"
+  description: "Section of the detail panel."
+resNone:
+  message: "None"
+  description: "Shown in a section that has nothing to list."
+resFlagSecure:
+  message: "Secure"
+  description: "Cookie flag."
+resFlagNoSecure:
+  message: "not Secure"
+  description: "Cookie lacks the Secure flag."
+resFlagHTTPOnly:
+  message: "HttpOnly"
+  description: "Cookie flag."
+resFlagNoHTTPOnly:
+  message: "not HttpOnly"
+  description: "Cookie lacks the HttpOnly flag."
+resSameSite:
+  message: "SameSite={value}"
+  description: "Cookie SameSite attribute."
+resNoSameSite:
+  message: "no SameSite"
+  description: "Cookie has no SameSite attribute."
+resCORSOrigin:
+  message: "Allow-Origin: {value}"
+  description: "CORS line."
+resCORSMethods:
+  message: "Allow-Methods: {value}"
+  description: "CORS line."
+resCORSHeaders:
+  message: "Allow-Headers: {value}"
+  description: "CORS line."
+resCORSCredentials:
+  message: "Allow-Credentials: true"
+  description: "CORS line."
+resRedirLine:
+  message: "{from} → {to} · {hops, plural, one {# hop} other {# hops}}"
+  description: "A redirection: from, to and how many hops."
+resRedirHTTPS:
+  message: "Ends on HTTPS"
+  description: "The redirection ends on HTTPS."
+resRedirNoHTTPS:
+  message: "Does not end on HTTPS"
+  description: "The redirection does not end on HTTPS."

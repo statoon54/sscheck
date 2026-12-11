@@ -46,16 +46,28 @@ func For(cx *core.Scope) Messages {
 // its method, for code that calls the messages by name, such as a
 // binding that declares them to another language.
 var Parameters = map[string][]string{
-	"ConfigSummary":   {"workers", "method", "timeout"},
-	"ConfigLoadError": {"path", "reason"},
-	"ThemeSaveError":  {"reason"},
-	"ImportRemove":    {"target"},
-	"ImportCount":     {"count", "duplicates"},
-	"ImportScan":      {"count"},
-	"ImportReadError": {"name", "reason"},
-	"CfgHeaderRemove": {"n"},
-	"CfgPath":         {"path"},
-	"CfgSaveError":    {"reason"},
+	"ConfigSummary":      {"workers", "method", "timeout"},
+	"ConfigLoadError":    {"path", "reason"},
+	"ThemeSaveError":     {"reason"},
+	"ImportRemove":       {"target"},
+	"ImportCount":        {"count", "duplicates"},
+	"ImportScan":         {"count"},
+	"ImportReadError":    {"name", "reason"},
+	"CfgHeaderRemove":    {"n"},
+	"CfgPath":            {"path"},
+	"CfgSaveError":       {"reason"},
+	"ResProgressRunning": {"done", "total"},
+	"ResProgressDone":    {"done", "total"},
+	"ResCounts":          {"ok", "failed"},
+	"ResAverage":         {"count", "score"},
+	"ResUrlStatus":       {"url", "status"},
+	"ResPoints":          {"score"},
+	"ResRuleNotApplied":  {"description"},
+	"ResSameSite":        {"value"},
+	"ResCORSOrigin":      {"value"},
+	"ResCORSMethods":     {"value"},
+	"ResCORSHeaders":     {"value"},
+	"ResRedirLine":       {"from", "to", "hops"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -63,17 +75,29 @@ var Parameters = map[string][]string{
 // of the others; a key or a field left out leaves the message to the
 // catalog.
 type Translation struct {
-	Texts           map[string]string
-	ConfigSummary   func(workers int, method string, timeout int) string
-	ConfigLoadError func(path string, reason string) string
-	ThemeSaveError  func(reason string) string
-	ImportRemove    func(target string) string
-	ImportCount     func(count int, duplicates int) string
-	ImportScan      func(count int) string
-	ImportReadError func(name string, reason string) string
-	CfgHeaderRemove func(n string) string
-	CfgPath         func(path string) string
-	CfgSaveError    func(reason string) string
+	Texts              map[string]string
+	ConfigSummary      func(workers int, method string, timeout int) string
+	ConfigLoadError    func(path string, reason string) string
+	ThemeSaveError     func(reason string) string
+	ImportRemove       func(target string) string
+	ImportCount        func(count int, duplicates int) string
+	ImportScan         func(count int) string
+	ImportReadError    func(name string, reason string) string
+	CfgHeaderRemove    func(n string) string
+	CfgPath            func(path string) string
+	CfgSaveError       func(reason string) string
+	ResProgressRunning func(done int, total int) string
+	ResProgressDone    func(done int, total int) string
+	ResCounts          func(ok int, failed int) string
+	ResAverage         func(count int, score int) string
+	ResUrlStatus       func(url string, status string) string
+	ResPoints          func(score int) string
+	ResRuleNotApplied  func(description string) string
+	ResSameSite        func(value string) string
+	ResCORSOrigin      func(value string) string
+	ResCORSMethods     func(value string) string
+	ResCORSHeaders     func(value string) string
+	ResRedirLine       func(from string, to string, hops int) string
 }
 
 var supplied = map[string]Translation{}
@@ -135,6 +159,37 @@ const (
 	textCfgErrProxy
 	textCfgErrHeaders
 	textCfgErrTheme
+	textResSubtitle
+	textResRescan
+	textResExport
+	textResProgressLabel
+	textResColSite
+	textResColStatus
+	textResColScore
+	textResColGrade
+	textResColMissing
+	textResStatusError
+	textResEmpty
+	textResNoSelection
+	textResDetailLabel
+	textResTableLabel
+	textResPresent
+	textResMissingTitle
+	textResRules
+	textResInfo
+	textResCache
+	textResCookies
+	textResCORS
+	textResRedirection
+	textResNone
+	textResFlagSecure
+	textResFlagNoSecure
+	textResFlagHTTPOnly
+	textResFlagNoHTTPOnly
+	textResNoSameSite
+	textResCORSCredentials
+	textResRedirHTTPS
+	textResRedirNoHTTPS
 	numTexts
 )
 
@@ -196,24 +251,59 @@ var keyOfText = [numTexts]string{
 	"cfgErrProxy",
 	"cfgErrHeaders",
 	"cfgErrTheme",
+	"resSubtitle",
+	"resRescan",
+	"resExport",
+	"resProgressLabel",
+	"resColSite",
+	"resColStatus",
+	"resColScore",
+	"resColGrade",
+	"resColMissing",
+	"resStatusError",
+	"resEmpty",
+	"resNoSelection",
+	"resDetailLabel",
+	"resTableLabel",
+	"resPresent",
+	"resMissingTitle",
+	"resRules",
+	"resInfo",
+	"resCache",
+	"resCookies",
+	"resCORS",
+	"resRedirection",
+	"resNone",
+	"resFlagSecure",
+	"resFlagNoSecure",
+	"resFlagHTTPOnly",
+	"resFlagNoHTTPOnly",
+	"resNoSameSite",
+	"resCORSCredentials",
+	"resRedirHTTPS",
+	"resRedirNoHTTPS",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or dark",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPS",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
 		6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4, 19,
-		25, 33, 38, 36, 48, 31, 29,
+		25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5, 7,
+		5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6, 10,
+		8, 12, 11, 23, 13, 21,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombre",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPS",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
 		6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11, 26,
-		14, 23, 30, 25, 39, 43, 25,
+		14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4, 9,
+		6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6, 11,
+		8, 13, 13, 24, 14, 21,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -309,6 +399,42 @@ func Supply(lang string, t Translation) {
 	}
 	if t.CfgSaveError != nil {
 		s.CfgSaveError = t.CfgSaveError
+	}
+	if t.ResProgressRunning != nil {
+		s.ResProgressRunning = t.ResProgressRunning
+	}
+	if t.ResProgressDone != nil {
+		s.ResProgressDone = t.ResProgressDone
+	}
+	if t.ResCounts != nil {
+		s.ResCounts = t.ResCounts
+	}
+	if t.ResAverage != nil {
+		s.ResAverage = t.ResAverage
+	}
+	if t.ResUrlStatus != nil {
+		s.ResUrlStatus = t.ResUrlStatus
+	}
+	if t.ResPoints != nil {
+		s.ResPoints = t.ResPoints
+	}
+	if t.ResRuleNotApplied != nil {
+		s.ResRuleNotApplied = t.ResRuleNotApplied
+	}
+	if t.ResSameSite != nil {
+		s.ResSameSite = t.ResSameSite
+	}
+	if t.ResCORSOrigin != nil {
+		s.ResCORSOrigin = t.ResCORSOrigin
+	}
+	if t.ResCORSMethods != nil {
+		s.ResCORSMethods = t.ResCORSMethods
+	}
+	if t.ResCORSHeaders != nil {
+		s.ResCORSHeaders = t.ResCORSHeaders
+	}
+	if t.ResRedirLine != nil {
+		s.ResRedirLine = t.ResRedirLine
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -1083,3 +1209,672 @@ func CfgErrTheme(cx *core.Scope) string { return textFor(cx, textCfgErrTheme) }
 
 // CfgErrTheme is the package's CfgErrTheme in the language of msgs.
 func (msgs Messages) CfgErrTheme() string { return msgs.text(textCfgErrTheme) }
+
+// ResSubtitle says "Scan results, one server per row."
+// in the language the app shows under cx.
+//
+// Subtitle under the title of the Results screen.
+func ResSubtitle(cx *core.Scope) string { return textFor(cx, textResSubtitle) }
+
+// ResSubtitle is the package's ResSubtitle in the language of msgs.
+func (msgs Messages) ResSubtitle() string { return msgs.text(textResSubtitle) }
+
+// ResRescan says "Run again"
+// in the language the app shows under cx.
+//
+// Button that scans the listed servers again.
+func ResRescan(cx *core.Scope) string { return textFor(cx, textResRescan) }
+
+// ResRescan is the package's ResRescan in the language of msgs.
+func (msgs Messages) ResRescan() string { return msgs.text(textResRescan) }
+
+// ResExport says "Export to Excel…"
+// in the language the app shows under cx.
+//
+// Button that exports the results to an Excel workbook.
+func ResExport(cx *core.Scope) string { return textFor(cx, textResExport) }
+
+// ResExport is the package's ResExport in the language of msgs.
+func (msgs Messages) ResExport() string { return msgs.text(textResExport) }
+
+// ResProgressRunning says "Scanning — {done, number} / {total, number} servers"
+// in the language the app shows under cx.
+//
+// Progress while the scan runs: servers done out of the total.
+func ResProgressRunning(cx *core.Scope, done int, total int) string {
+	return For(cx).ResProgressRunning(done, total)
+}
+
+// ResProgressRunning is the package's ResProgressRunning in the language of msgs.
+func (msgs Messages) ResProgressRunning(done int, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResProgressRunning(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResProgressRunning; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return "Scanning — " + msgs.arg(i18n.FormatNumber("en", float64(done))) + " / " + msgs.arg(i18n.FormatNumber("en", float64(total))) + " servers"
+		case "fr":
+			return "Analyse — " + i18n.FormatNumber("fr", float64(done)) + " / " + i18n.FormatNumber("fr", float64(total)) + " serveurs"
+		}
+	}
+}
+
+// ResProgressDone says "Done — {done, number} / {total, number} servers"
+// in the language the app shows under cx.
+//
+// Progress once the scan is over: servers done out of the total.
+func ResProgressDone(cx *core.Scope, done int, total int) string {
+	return For(cx).ResProgressDone(done, total)
+}
+
+// ResProgressDone is the package's ResProgressDone in the language of msgs.
+func (msgs Messages) ResProgressDone(done int, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResProgressDone(done, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResProgressDone; f != nil {
+			return f(done, total)
+		}
+		switch lang {
+		case "", "en":
+			return "Done — " + msgs.arg(i18n.FormatNumber("en", float64(done))) + " / " + msgs.arg(i18n.FormatNumber("en", float64(total))) + " servers"
+		case "fr":
+			return "Terminé — " + i18n.FormatNumber("fr", float64(done)) + " / " + i18n.FormatNumber("fr", float64(total)) + " serveurs"
+		}
+	}
+}
+
+// ResCounts says "✓ {ok, number} succeeded · ✗ {failed, plural, one {# error} other {# errors}}"
+// in the language the app shows under cx.
+//
+// Servers scanned successfully and servers that failed.
+func ResCounts(cx *core.Scope, ok int, failed int) string { return For(cx).ResCounts(ok, failed) }
+
+// ResCounts is the package's ResCounts in the language of msgs.
+func (msgs Messages) ResCounts(ok int, failed int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResCounts(ok, failed))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResCounts; f != nil {
+			return f(ok, failed)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString("✓ ")
+			b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(ok))))
+			b.WriteString(" succeeded · ✗ ")
+			switch i18n.Cardinal("en", float64(failed)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(failed))))
+				b.WriteString(" error")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(failed))))
+				b.WriteString(" errors")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString("✓ ")
+			b.WriteString(i18n.FormatNumber("fr", float64(ok)))
+			b.WriteString(" réussis · ✗ ")
+			switch i18n.Cardinal("fr", float64(failed)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(failed)))
+				b.WriteString(" erreur")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(failed)))
+				b.WriteString(" erreurs")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ResProgressLabel says "Scan progress"
+// in the language the app shows under cx.
+//
+// Names the progress bar for assistive technology.
+func ResProgressLabel(cx *core.Scope) string { return textFor(cx, textResProgressLabel) }
+
+// ResProgressLabel is the package's ResProgressLabel in the language of msgs.
+func (msgs Messages) ResProgressLabel() string { return msgs.text(textResProgressLabel) }
+
+// ResColSite says "Site"
+// in the language the app shows under cx.
+//
+// Column of the results table: the server.
+func ResColSite(cx *core.Scope) string { return textFor(cx, textResColSite) }
+
+// ResColSite is the package's ResColSite in the language of msgs.
+func (msgs Messages) ResColSite() string { return msgs.text(textResColSite) }
+
+// ResColStatus says "Status"
+// in the language the app shows under cx.
+//
+// Column of the results table: the HTTP status.
+func ResColStatus(cx *core.Scope) string { return textFor(cx, textResColStatus) }
+
+// ResColStatus is the package's ResColStatus in the language of msgs.
+func (msgs Messages) ResColStatus() string { return msgs.text(textResColStatus) }
+
+// ResColScore says "Score"
+// in the language the app shows under cx.
+//
+// Column of the results table: the score.
+func ResColScore(cx *core.Scope) string { return textFor(cx, textResColScore) }
+
+// ResColScore is the package's ResColScore in the language of msgs.
+func (msgs Messages) ResColScore() string { return msgs.text(textResColScore) }
+
+// ResColGrade says "Grade"
+// in the language the app shows under cx.
+//
+// Column of the results table: the grade.
+func ResColGrade(cx *core.Scope) string { return textFor(cx, textResColGrade) }
+
+// ResColGrade is the package's ResColGrade in the language of msgs.
+func (msgs Messages) ResColGrade() string { return msgs.text(textResColGrade) }
+
+// ResColMissing says "Missing"
+// in the language the app shows under cx.
+//
+// Column of the results table: how many headers are missing.
+func ResColMissing(cx *core.Scope) string { return textFor(cx, textResColMissing) }
+
+// ResColMissing is the package's ResColMissing in the language of msgs.
+func (msgs Messages) ResColMissing() string { return msgs.text(textResColMissing) }
+
+// ResStatusError says "Error"
+// in the language the app shows under cx.
+//
+// Status shown for a server that could not be reached.
+func ResStatusError(cx *core.Scope) string { return textFor(cx, textResStatusError) }
+
+// ResStatusError is the package's ResStatusError in the language of msgs.
+func (msgs Messages) ResStatusError() string { return msgs.text(textResStatusError) }
+
+// ResAverage says "Average ({count, plural, one {# site} other {# sites}}) {score, number}"
+// in the language the app shows under cx.
+//
+// Footer of the results table: the average score of the reachable sites.
+func ResAverage(cx *core.Scope, count int, score int) string { return For(cx).ResAverage(count, score) }
+
+// ResAverage is the package's ResAverage in the language of msgs.
+func (msgs Messages) ResAverage(count int, score int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResAverage(count, score))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResAverage; f != nil {
+			return f(count, score)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString("Average (")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" site")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" sites")
+			}
+			b.WriteString(") ")
+			b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(score))))
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString("Moyenne (")
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" site")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" sites")
+			}
+			b.WriteString(") ")
+			b.WriteString(i18n.FormatNumber("fr", float64(score)))
+			return b.String()
+		}
+	}
+}
+
+// ResEmpty says "No scan yet — import servers"
+// in the language the app shows under cx.
+//
+// Shown on the Results screen before any scan.
+func ResEmpty(cx *core.Scope) string { return textFor(cx, textResEmpty) }
+
+// ResEmpty is the package's ResEmpty in the language of msgs.
+func (msgs Messages) ResEmpty() string { return msgs.text(textResEmpty) }
+
+// ResNoSelection says "Select a site to see its details."
+// in the language the app shows under cx.
+//
+// Shown in the detail panel while no row is selected.
+func ResNoSelection(cx *core.Scope) string { return textFor(cx, textResNoSelection) }
+
+// ResNoSelection is the package's ResNoSelection in the language of msgs.
+func (msgs Messages) ResNoSelection() string { return msgs.text(textResNoSelection) }
+
+// ResDetailLabel says "Site details"
+// in the language the app shows under cx.
+//
+// Names the detail panel for assistive technology.
+func ResDetailLabel(cx *core.Scope) string { return textFor(cx, textResDetailLabel) }
+
+// ResDetailLabel is the package's ResDetailLabel in the language of msgs.
+func (msgs Messages) ResDetailLabel() string { return msgs.text(textResDetailLabel) }
+
+// ResTableLabel says "Scan results"
+// in the language the app shows under cx.
+//
+// Names the results table for assistive technology.
+func ResTableLabel(cx *core.Scope) string { return textFor(cx, textResTableLabel) }
+
+// ResTableLabel is the package's ResTableLabel in the language of msgs.
+func (msgs Messages) ResTableLabel() string { return msgs.text(textResTableLabel) }
+
+// ResUrlStatus says "{url} · {status}"
+// in the language the app shows under cx.
+//
+// Under the site's name: its effective URL and HTTP status.
+func ResUrlStatus(cx *core.Scope, url string, status string) string {
+	return For(cx).ResUrlStatus(url, status)
+}
+
+// ResUrlStatus is the package's ResUrlStatus in the language of msgs.
+func (msgs Messages) ResUrlStatus(url string, status string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResUrlStatus(url, status))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResUrlStatus; f != nil {
+			return f(url, status)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(url) + " · " + msgs.arg(status)
+		case "fr":
+			return url + " · " + status
+		}
+	}
+}
+
+// ResPoints says "{score, plural, one {# point} other {# points}}"
+// in the language the app shows under cx.
+//
+// The score under the grade.
+func ResPoints(cx *core.Scope, score int) string { return For(cx).ResPoints(score) }
+
+// ResPoints is the package's ResPoints in the language of msgs.
+func (msgs Messages) ResPoints(score int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResPoints(score))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResPoints; f != nil {
+			return f(score)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(score)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(score))))
+				b.WriteString(" point")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(score))))
+				b.WriteString(" points")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(score)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(score)))
+				b.WriteString(" point")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(score)))
+				b.WriteString(" points")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ResPresent says "Present"
+// in the language the app shows under cx.
+//
+// Section of the detail panel: the headers the site sends.
+func ResPresent(cx *core.Scope) string { return textFor(cx, textResPresent) }
+
+// ResPresent is the package's ResPresent in the language of msgs.
+func (msgs Messages) ResPresent() string { return msgs.text(textResPresent) }
+
+// ResMissingTitle says "Missing"
+// in the language the app shows under cx.
+//
+// Section of the detail panel: the headers the site lacks.
+func ResMissingTitle(cx *core.Scope) string { return textFor(cx, textResMissingTitle) }
+
+// ResMissingTitle is the package's ResMissingTitle in the language of msgs.
+func (msgs Messages) ResMissingTitle() string { return msgs.text(textResMissingTitle) }
+
+// ResRules says "Rules applied"
+// in the language the app shows under cx.
+//
+// Section of the detail panel: the scoring rules.
+func ResRules(cx *core.Scope) string { return textFor(cx, textResRules) }
+
+// ResRules is the package's ResRules in the language of msgs.
+func (msgs Messages) ResRules() string { return msgs.text(textResRules) }
+
+// ResRuleNotApplied says "{description} (not applied)"
+// in the language the app shows under cx.
+//
+// A bonus rule that did not apply.
+func ResRuleNotApplied(cx *core.Scope, description string) string {
+	return For(cx).ResRuleNotApplied(description)
+}
+
+// ResRuleNotApplied is the package's ResRuleNotApplied in the language of msgs.
+func (msgs Messages) ResRuleNotApplied(description string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResRuleNotApplied(description))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResRuleNotApplied; f != nil {
+			return f(description)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(description) + " (not applied)"
+		case "fr":
+			return description + " (non appliquée)"
+		}
+	}
+}
+
+// ResInfo says "Information disclosure"
+// in the language the app shows under cx.
+//
+// Section of the detail panel.
+func ResInfo(cx *core.Scope) string { return textFor(cx, textResInfo) }
+
+// ResInfo is the package's ResInfo in the language of msgs.
+func (msgs Messages) ResInfo() string { return msgs.text(textResInfo) }
+
+// ResCache says "Cache headers"
+// in the language the app shows under cx.
+//
+// Section of the detail panel.
+func ResCache(cx *core.Scope) string { return textFor(cx, textResCache) }
+
+// ResCache is the package's ResCache in the language of msgs.
+func (msgs Messages) ResCache() string { return msgs.text(textResCache) }
+
+// ResCookies says "Cookies"
+// in the language the app shows under cx.
+//
+// Section of the detail panel.
+func ResCookies(cx *core.Scope) string { return textFor(cx, textResCookies) }
+
+// ResCookies is the package's ResCookies in the language of msgs.
+func (msgs Messages) ResCookies() string { return msgs.text(textResCookies) }
+
+// ResCORS says "CORS"
+// in the language the app shows under cx.
+//
+// Section of the detail panel.
+func ResCORS(cx *core.Scope) string { return textFor(cx, textResCORS) }
+
+// ResCORS is the package's ResCORS in the language of msgs.
+func (msgs Messages) ResCORS() string { return msgs.text(textResCORS) }
+
+// ResRedirection says "Redirection"
+// in the language the app shows under cx.
+//
+// Section of the detail panel.
+func ResRedirection(cx *core.Scope) string { return textFor(cx, textResRedirection) }
+
+// ResRedirection is the package's ResRedirection in the language of msgs.
+func (msgs Messages) ResRedirection() string { return msgs.text(textResRedirection) }
+
+// ResNone says "None"
+// in the language the app shows under cx.
+//
+// Shown in a section that has nothing to list.
+func ResNone(cx *core.Scope) string { return textFor(cx, textResNone) }
+
+// ResNone is the package's ResNone in the language of msgs.
+func (msgs Messages) ResNone() string { return msgs.text(textResNone) }
+
+// ResFlagSecure says "Secure"
+// in the language the app shows under cx.
+//
+// Cookie flag.
+func ResFlagSecure(cx *core.Scope) string { return textFor(cx, textResFlagSecure) }
+
+// ResFlagSecure is the package's ResFlagSecure in the language of msgs.
+func (msgs Messages) ResFlagSecure() string { return msgs.text(textResFlagSecure) }
+
+// ResFlagNoSecure says "not Secure"
+// in the language the app shows under cx.
+//
+// Cookie lacks the Secure flag.
+func ResFlagNoSecure(cx *core.Scope) string { return textFor(cx, textResFlagNoSecure) }
+
+// ResFlagNoSecure is the package's ResFlagNoSecure in the language of msgs.
+func (msgs Messages) ResFlagNoSecure() string { return msgs.text(textResFlagNoSecure) }
+
+// ResFlagHTTPOnly says "HttpOnly"
+// in the language the app shows under cx.
+//
+// Cookie flag.
+func ResFlagHTTPOnly(cx *core.Scope) string { return textFor(cx, textResFlagHTTPOnly) }
+
+// ResFlagHTTPOnly is the package's ResFlagHTTPOnly in the language of msgs.
+func (msgs Messages) ResFlagHTTPOnly() string { return msgs.text(textResFlagHTTPOnly) }
+
+// ResFlagNoHTTPOnly says "not HttpOnly"
+// in the language the app shows under cx.
+//
+// Cookie lacks the HttpOnly flag.
+func ResFlagNoHTTPOnly(cx *core.Scope) string { return textFor(cx, textResFlagNoHTTPOnly) }
+
+// ResFlagNoHTTPOnly is the package's ResFlagNoHTTPOnly in the language of msgs.
+func (msgs Messages) ResFlagNoHTTPOnly() string { return msgs.text(textResFlagNoHTTPOnly) }
+
+// ResSameSite says "SameSite={value}"
+// in the language the app shows under cx.
+//
+// Cookie SameSite attribute.
+func ResSameSite(cx *core.Scope, value string) string { return For(cx).ResSameSite(value) }
+
+// ResSameSite is the package's ResSameSite in the language of msgs.
+func (msgs Messages) ResSameSite(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResSameSite(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResSameSite; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "en":
+			return "SameSite=" + msgs.arg(value)
+		case "fr":
+			return "SameSite=" + value
+		}
+	}
+}
+
+// ResNoSameSite says "no SameSite"
+// in the language the app shows under cx.
+//
+// Cookie has no SameSite attribute.
+func ResNoSameSite(cx *core.Scope) string { return textFor(cx, textResNoSameSite) }
+
+// ResNoSameSite is the package's ResNoSameSite in the language of msgs.
+func (msgs Messages) ResNoSameSite() string { return msgs.text(textResNoSameSite) }
+
+// ResCORSOrigin says "Allow-Origin: {value}"
+// in the language the app shows under cx.
+//
+// CORS line.
+func ResCORSOrigin(cx *core.Scope, value string) string { return For(cx).ResCORSOrigin(value) }
+
+// ResCORSOrigin is the package's ResCORSOrigin in the language of msgs.
+func (msgs Messages) ResCORSOrigin(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResCORSOrigin(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResCORSOrigin; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "en":
+			return "Allow-Origin: " + msgs.arg(value)
+		case "fr":
+			return "Allow-Origin : " + value
+		}
+	}
+}
+
+// ResCORSMethods says "Allow-Methods: {value}"
+// in the language the app shows under cx.
+//
+// CORS line.
+func ResCORSMethods(cx *core.Scope, value string) string { return For(cx).ResCORSMethods(value) }
+
+// ResCORSMethods is the package's ResCORSMethods in the language of msgs.
+func (msgs Messages) ResCORSMethods(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResCORSMethods(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResCORSMethods; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "en":
+			return "Allow-Methods: " + msgs.arg(value)
+		case "fr":
+			return "Allow-Methods : " + value
+		}
+	}
+}
+
+// ResCORSHeaders says "Allow-Headers: {value}"
+// in the language the app shows under cx.
+//
+// CORS line.
+func ResCORSHeaders(cx *core.Scope, value string) string { return For(cx).ResCORSHeaders(value) }
+
+// ResCORSHeaders is the package's ResCORSHeaders in the language of msgs.
+func (msgs Messages) ResCORSHeaders(value string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResCORSHeaders(value))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResCORSHeaders; f != nil {
+			return f(value)
+		}
+		switch lang {
+		case "", "en":
+			return "Allow-Headers: " + msgs.arg(value)
+		case "fr":
+			return "Allow-Headers : " + value
+		}
+	}
+}
+
+// ResCORSCredentials says "Allow-Credentials: true"
+// in the language the app shows under cx.
+//
+// CORS line.
+func ResCORSCredentials(cx *core.Scope) string { return textFor(cx, textResCORSCredentials) }
+
+// ResCORSCredentials is the package's ResCORSCredentials in the language of msgs.
+func (msgs Messages) ResCORSCredentials() string { return msgs.text(textResCORSCredentials) }
+
+// ResRedirLine says "{from} → {to} · {hops, plural, one {# hop} other {# hops}}"
+// in the language the app shows under cx.
+//
+// A redirection: from, to and how many hops.
+func ResRedirLine(cx *core.Scope, from string, to string, hops int) string {
+	return For(cx).ResRedirLine(from, to, hops)
+}
+
+// ResRedirLine is the package's ResRedirLine in the language of msgs.
+func (msgs Messages) ResRedirLine(from string, to string, hops int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResRedirLine(from, to, hops))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResRedirLine; f != nil {
+			return f(from, to, hops)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(from))
+			b.WriteString(" → ")
+			b.WriteString(msgs.arg(to))
+			b.WriteString(" · ")
+			switch i18n.Cardinal("en", float64(hops)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(hops))))
+				b.WriteString(" hop")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(hops))))
+				b.WriteString(" hops")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString(from)
+			b.WriteString(" → ")
+			b.WriteString(to)
+			b.WriteString(" · ")
+			switch i18n.Cardinal("fr", float64(hops)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(hops)))
+				b.WriteString(" saut")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(hops)))
+				b.WriteString(" sauts")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ResRedirHTTPS says "Ends on HTTPS"
+// in the language the app shows under cx.
+//
+// The redirection ends on HTTPS.
+func ResRedirHTTPS(cx *core.Scope) string { return textFor(cx, textResRedirHTTPS) }
+
+// ResRedirHTTPS is the package's ResRedirHTTPS in the language of msgs.
+func (msgs Messages) ResRedirHTTPS() string { return msgs.text(textResRedirHTTPS) }
+
+// ResRedirNoHTTPS says "Does not end on HTTPS"
+// in the language the app shows under cx.
+//
+// The redirection does not end on HTTPS.
+func ResRedirNoHTTPS(cx *core.Scope) string { return textFor(cx, textResRedirNoHTTPS) }
+
+// ResRedirNoHTTPS is the package's ResRedirNoHTTPS in the language of msgs.
+func (msgs Messages) ResRedirNoHTTPS() string { return msgs.text(textResRedirNoHTTPS) }

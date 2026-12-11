@@ -59,12 +59,18 @@ type State struct {
 
 	// Page is the screen shown: import, config, results or summary.
 	Page *core.Signal[string]
+	// Row is the Results screen's selected row, -1 for none.
+	Row *core.Signal[int]
 
 	// Theme is the theme the selectors show: the saved one, or the one just
 	// pressed while it is being saved.
 	Theme *core.Signal[string]
 	// Form is the configuration screen's edited copy of Saved.
 	Form *ConfigForm
+
+	// root is the app's scope, which outlives the screens: scans report
+	// to it, so leaving the Results screen does not lose them.
+	root *core.Scope
 
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
@@ -92,6 +98,7 @@ func NewState(cx *core.Scope, d Deps) *State {
 	}
 	s := &State{
 		Deps:       d,
+		root:       cx,
 		Targets:    core.NewCollection(cx, func(t string) string { return t }, nil),
 		Duplicates: core.NewSignal(cx, 0),
 		Saved:      core.NewSignalFunc(cx, config.Default(), configEqual),
@@ -104,6 +111,7 @@ func NewState(cx *core.Scope, d Deps) *State {
 		Failed:     core.NewSignal(cx, 0),
 		ScanAt:     core.NewSignal(cx, time.Time{}),
 		Page:       core.NewSignal(cx, pageImport),
+		Row:        core.NewSignal(cx, -1),
 		Theme:      core.NewSignal(cx, config.Default().Theme),
 	}
 	s.Form = newConfigForm(cx, s)
@@ -218,10 +226,4 @@ func (s *State) AddTargets(in []string) (added, duplicates int) {
 func (s *State) ClearTargets() {
 	s.Targets.Replace(nil)
 	s.Duplicates.Set(0)
-}
-
-// StartScan starts the scan of the listed targets and shows the results.
-// This is a stub until the scan task fills it.
-func (s *State) StartScan(*core.Scope) {
-	s.Page.Set(pageResults)
 }

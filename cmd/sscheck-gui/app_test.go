@@ -128,7 +128,7 @@ func TestThemeContrast(t *testing.T) {
 			{"text", "inset"}, {"textMuted", "inset"},
 			{"accentText", "accent"}, {"selfg", "sel"},
 			{"okfg", "okbg"}, {"warnfg", "warnbg"}, {"midfg", "midbg"},
-			{"danger", "background"},
+			{"danger", "background"}, {"bg", "err"},
 		}
 		for _, pair := range pairs {
 			fg, ok1 := p.Color(pair.fg)

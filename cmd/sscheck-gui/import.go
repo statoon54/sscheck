@@ -109,7 +109,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 
 	head := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{
-			core.Text{TestID: "page-title", Role: core.RoleHeader, ContentFunc: func() string { return locales.ImportTitle(cx) },
+			core.Text{TestID: idPageTitle, Role: core.RoleHeader, ContentFunc: func() string { return locales.ImportTitle(cx) },
 				StyleFunc: func() core.Style { return ui.TypeHeading.Merge(core.Style{Color: colors.Text()}) }},
 			core.Text{ContentFunc: func() string { return locales.ImportSubtitle(cx) },
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},

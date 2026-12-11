@@ -1,0 +1,446 @@
+package main
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/base/datatable"
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/ui"
+
+	"github.com/statoon54/sscheck/cmd/sscheck-gui/locales"
+	"github.com/statoon54/sscheck/internal/checker"
+	"github.com/statoon54/sscheck/internal/report"
+)
+
+// detailWidth is the detail panel's width.
+const detailWidth = 330
+
+// Keys of the results table's columns.
+const (
+	colSite    = "site"
+	colStatus  = "status"
+	colScore   = "score"
+	colGrade   = "grade"
+	colMissing = "missing"
+)
+
+// ResultsScreen lists the last scan's results, with the selected site's
+// detail beside them.
+type ResultsScreen struct{ S *State }
+
+// resultAt is the result of row i, or nil.
+func resultAt(s *State, i int) *checker.Result {
+	rs := s.Results.Get()
+	if i < 0 || i >= len(rs) {
+		return nil
+	}
+	return rs[i]
+}
+
+// gradeTones are the theme colors of a grade's chip: A green, B blue, C and
+// D amber, anything else red.
+func gradeTones(grade string) (bg, fg string) {
+	switch {
+	case strings.HasPrefix(grade, "A"):
+		return "okbg", "okfg"
+	case strings.HasPrefix(grade, "B"):
+		return "midbg", "midfg"
+	case strings.HasPrefix(grade, "C"), strings.HasPrefix(grade, "D"):
+		return "warnbg", "warnfg"
+	}
+	return "err", "bg"
+}
+
+// cellText is what row r shows in the column key.
+func cellText(cx *core.Scope, r *checker.Result, key string) string {
+	if r == nil {
+		return ""
+	}
+	failed := r.Error != ""
+	switch key {
+	case colSite:
+		return r.Target
+	case colStatus:
+		if failed {
+			return locales.ResStatusError(cx)
+		}
+		return strconv.Itoa(r.StatusCode)
+	case colScore:
+		if failed {
+			return "–"
+		}
+		return strconv.Itoa(r.Score)
+	case colGrade:
+		if failed {
+			return "–"
+		}
+		return r.Grade
+	case colMissing:
+		if failed {
+			return "–"
+		}
+		return strconv.Itoa(len(r.MissingHeaders))
+	}
+	return ""
+}
+
+// Render shows the screen.
+func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
+	s := sc.S
+	colors := ui.ColorsOf(cx)
+
+	head := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+		core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{
+			core.Text{TestID: idPageTitle, Role: core.RoleHeader, ContentFunc: func() string { return locales.NavResults(cx) },
+				StyleFunc: func() core.Style { return ui.TypeHeading.Merge(core.Style{Color: colors.Text()}) }},
+			core.Text{ContentFunc: func() string { return locales.ResSubtitle(cx) },
+				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
+		}},
+		// The export is wired by the export task; until then it stays off.
+		ui.Button{TestID: "export-xlsx", Variant: ui.ButtonSecondary, Icon: lucide.Download,
+			TextFunc: func() string { return locales.ResExport(cx) }, Disabled: func() bool { return true }},
+		ui.Button{TestID: "rescan", Icon: lucide.Play, TextFunc: func() string { return locales.ResRescan(cx) },
+			Disabled: func() bool { return s.Running.Get() || s.Targets.Len() == 0 },
+			OnPress:  func() { s.StartScan(cx) }},
+	}}
+
+	progress := core.Show{When: func() bool { return s.Total.Get() > 0 }, Then: func(cx *core.Scope) core.Node {
+		return core.View{Style: core.Style{Gap: 6, FlexShrink: core.NoShrink}, Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
+				core.Text{TestID: "progress", Style: core.Style{FlexGrow: 1},
+					ContentFunc: func() string {
+						if s.Running.Get() {
+							return locales.ResProgressRunning(cx, s.Done.Get(), s.Total.Get())
+						}
+						return locales.ResProgressDone(cx, s.Done.Get(), s.Total.Get())
+					},
+					StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Text()}) }},
+				core.Text{TestID: "progress-counts",
+					ContentFunc: func() string {
+						return locales.ResCounts(cx, s.Done.Get()-s.Failed.Get(), s.Failed.Get())
+					},
+					StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
+			}},
+			ui.Progress{TestID: "progress-bar", LabelFunc: func() string { return locales.ResProgressLabel(cx) },
+				Value: func() float32 {
+					if t := s.Total.Get(); t > 0 {
+						return float32(s.Done.Get()) / float32(t)
+					}
+					return 0
+				}},
+		}}
+	}}
+
+	empty := core.Show{When: func() bool { return len(s.Results.Get()) == 0 && !s.Running.Get() },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Text{TestID: "results-empty", ContentFunc: func() string { return locales.ResEmpty(cx) },
+				StyleFunc: func() core.Style {
+					return ui.TypeBody.Merge(core.Style{Color: colors.Muted(), Padding: core.All(12)})
+				}}
+		}}
+
+	table := core.Show{When: func() bool { return len(s.Results.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
+		return resultsTable(cx, s)
+	}}
+
+	left := core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 8},
+		Children: []core.Node{empty, table, average(cx, s)}}
+	detail := core.View{TestID: "detail", LabelFunc: func() string { return locales.ResDetailLabel(cx) },
+		StyleFunc: func() core.Style {
+			return core.Style{Width: core.Pt(detailWidth), FlexShrink: core.NoShrink, CornerRadius: 6,
+				Background: themeColor(cx, "inset"), Overflow: core.Hidden}
+		},
+		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
+			if r := resultAt(s, s.Row.Get()); r != nil {
+				return detailOf(cx, r)
+			}
+			return core.Text{ContentFunc: func() string { return locales.ResNoSelection(cx) },
+				StyleFunc: func() core.Style {
+					return ui.TypeBody.Merge(core.Style{Color: colors.Muted(), Padding: core.All(16)})
+				}}
+		})}}
+
+	return core.View{Style: core.Style{FlexGrow: 1, Gap: 16, Padding: core.All(24)}, Children: []core.Node{
+		head,
+		progress,
+		core.View{Style: core.Style{Direction: core.Row, Gap: 16, FlexGrow: 1, FlexShrink: core.Shrink(1)},
+			Children: []core.Node{left, detail}},
+	}}
+}
+
+// average is the table's foot: the mean score of the sites reached.
+func average(cx *core.Scope, s *State) core.Node {
+	colors := ui.ColorsOf(cx)
+	sum := func() report.Summary { return report.Summarize(s.Results.Get()) }
+	return core.Show{When: func() bool { return sum().OK > 0 }, Then: func(cx *core.Scope) core.Node {
+		return core.Text{TestID: "results-average", MaxLines: 1,
+			ContentFunc: func() string {
+				v := sum()
+				return locales.ResAverage(cx, v.OK, v.AverageScore)
+			},
+			StyleFunc: func() core.Style {
+				return ui.TypeBody.Merge(core.Style{Color: colors.Text(), Padding: core.Symmetric(0, 8), FontWeight: ui.Bold})
+			}}
+	}}
+}
+
+// resultsTable is the table of results, one row per site.
+func resultsTable(cx *core.Scope, s *State) core.Node {
+	return datatable.DataTable{
+		TestID:         "results-table",
+		LabelFunc:      func() string { return locales.ResTableLabel(cx) },
+		Style:          core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
+		RowCount:       func() int { return len(s.Results.Get()) },
+		Text:           func(row, col int) string { return cellText(cx, resultAt(s, row), resultKeys[col]) },
+		NoColumnSelect: true,
+		Columns: func() []datatable.Column {
+			return []datatable.Column{
+				{Key: colSite, Title: locales.ResColSite(cx), Width: 190},
+				{Key: colStatus, Title: locales.ResColStatus(cx), Width: 80},
+				{Key: colScore, Title: locales.ResColScore(cx), Width: 70, Align: datatable.AlignEndColumn},
+				{Key: colGrade, Title: locales.ResColGrade(cx), Width: 76, Align: datatable.AlignCenterColumn},
+				{Key: colMissing, Title: locales.ResColMissing(cx), Width: 96, Align: datatable.AlignEndColumn},
+			}
+		},
+		Selection:         func() datatable.Selection { return datatable.Selection{Row: s.Row.Get(), Column: -1} },
+		OnSelectionChange: func(sel datatable.Selection) { s.Row.Set(sel.Row) },
+		StylesFunc:        ui.Themed(cx, func() datatable.Styles { return tableStyles(cx) }),
+		RenderCell:        func(cx *core.Scope, cell func() datatable.Cell) core.Node { return renderCell(cx, s, cell) },
+	}
+}
+
+// resultKeys are the columns' keys in order, for Text.
+var resultKeys = [...]string{colSite, colStatus, colScore, colGrade, colMissing}
+
+// tableStyles is the table's look, from the theme.
+func tableStyles(cx *core.Scope) datatable.Styles {
+	colors := ui.ColorsOf(cx).Now()
+	return datatable.Styles{
+		Header:      core.Style{Background: colors.Inset, Color: colors.Muted, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border},
+		HeaderCell:  core.Style{Padding: core.Symmetric(0, 8)},
+		Row:         core.Style{Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line},
+		RowSelected: core.Style{Background: themeColor(cx, "sel")},
+		Cell:        core.Style{Padding: core.Symmetric(0, 8)},
+		FixedEdge:   core.Style{Background: colors.Border},
+	}
+}
+
+// renderCell draws a cell: the site in monospace, the grade as a chip, the
+// rest as text; the selected row's text takes the selection's color.
+func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		c := cell()
+		r := resultAt(s, c.Row)
+		text := cellText(cx, r, c.Key)
+		color := func() core.Color {
+			if c.Selected {
+				return themeColor(cx, "selfg")
+			}
+			return colors.Text()
+		}
+		switch c.Key {
+		case colSite:
+			return core.Text{TestID: fmt.Sprintf("row-%d", c.Row), Content: text, MaxLines: 1,
+				StyleFunc: func() core.Style {
+					return ui.TypeBody.Merge(core.Style{Color: color(), FontFamily: core.FontMonospace})
+				}}
+		case colGrade:
+			if r == nil || r.Error != "" {
+				return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}
+			}
+			return chip(cx, text, r.Grade)
+		}
+		return core.Text{Content: text, MaxLines: 1,
+			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}
+	})
+}
+
+// chip is the grade's colored label.
+func chip(cx *core.Scope, text, grade string) core.Node {
+	bg, fg := gradeTones(grade)
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{Padding: core.Symmetric(2, 10), CornerRadius: 10, Background: themeColor(cx, bg)}
+		},
+		Children: []core.Node{core.Text{Content: text,
+			StyleFunc: func() core.Style {
+				return ui.TypeBody.Merge(core.Style{Color: themeColor(cx, fg), FontWeight: ui.Bold})
+			}}},
+	}
+}
+
+// detailOf is the panel of one site: who it is, its grade and what the
+// scan found, each family of findings in its section.
+func detailOf(cx *core.Scope, r *checker.Result) core.Node {
+	colors := ui.ColorsOf(cx)
+	body := func(text string, color func() core.Color) core.Node {
+		return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}
+	}
+	text := func(s string) core.Node { return body(s, colors.Text) }
+	muted := func(s string) core.Node { return body(s, colors.Muted) }
+	tone := func(name string) func() core.Color { return func() core.Color { return themeColor(cx, name) } }
+
+	kids := []core.Node{
+		core.Text{Content: r.Target, StyleFunc: func() core.Style {
+			return ui.TypeTitle.Merge(core.Style{Color: colors.Text(), FontFamily: core.FontMonospace})
+		}},
+	}
+	if r.Error != "" {
+		kids = append(kids, body(r.Error, tone("err")))
+		return panel(kids)
+	}
+	bg, fg := gradeTones(r.Grade)
+	kids = append(kids,
+		muted(locales.ResUrlStatus(cx, r.EffectiveURL, strconv.Itoa(r.StatusCode))),
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
+			core.View{StyleFunc: func() core.Style {
+				return core.Style{Padding: core.Symmetric(4, 16), CornerRadius: 12, Background: themeColor(cx, bg)}
+			}, Children: []core.Node{core.Text{Content: r.Grade, StyleFunc: func() core.Style {
+				return ui.TypeHeading.Merge(core.Style{Color: themeColor(cx, fg), FontWeight: ui.Bold})
+			}}}},
+			muted(locales.ResPoints(cx, r.Score)),
+		}},
+	)
+
+	headers := func(list []checker.HeaderInfo, withValue bool) []core.Node {
+		var out []core.Node
+		for _, h := range list {
+			line := h.Name
+			if withValue && h.Value != "" {
+				line += ": " + h.Value
+			}
+			out = append(out, text(line))
+			for _, issue := range h.Issues {
+				out = append(out, body("  "+issue, tone("warn")))
+			}
+		}
+		return out
+	}
+	kids = append(kids,
+		section(cx, locales.ResPresent(cx), headers(r.PresentHeaders, true)),
+		section(cx, locales.ResMissingTitle(cx), headers(r.MissingHeaders, false)))
+
+	var rules []core.Node
+	for _, sr := range r.ScoreRules {
+		sign, name := "+", "ok"
+		if sr.Modifier < 0 {
+			sign, name = "−", "err"
+		}
+		label := fmt.Sprintf("%s%d", sign, abs(sr.Modifier))
+		desc := sr.Description
+		if !sr.Applied {
+			desc = locales.ResRuleNotApplied(cx, desc)
+			name = ""
+		}
+		color := colors.Muted
+		if name != "" {
+			color = tone(name)
+		}
+		rules = append(rules, core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
+			core.Text{Content: label, StyleFunc: func() core.Style {
+				return ui.TypeBody.Merge(core.Style{Color: color(), FontWeight: ui.Bold, Width: core.Pt(32)})
+			}},
+			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{text(desc)}},
+		}})
+	}
+	kids = append(kids, section(cx, locales.ResRules(cx), rules))
+
+	if len(r.InfoHeaders) > 0 {
+		kids = append(kids, section(cx, locales.ResInfo(cx), headers(r.InfoHeaders, true)))
+	}
+	if len(r.CacheHeaders) > 0 {
+		kids = append(kids, section(cx, locales.ResCache(cx), headers(r.CacheHeaders, true)))
+	}
+	if len(r.Cookies) > 0 {
+		var lines []core.Node
+		for _, c := range r.Cookies {
+			lines = append(lines, text(c.Name+" · "+cookieFlags(cx, &c)))
+			for _, issue := range c.Issues {
+				lines = append(lines, body("  "+issue, tone("warn")))
+			}
+		}
+		kids = append(kids, section(cx, locales.ResCookies(cx), lines))
+	}
+	if c := r.CORS; c != nil {
+		var lines []core.Node
+		add := func(msg string) { lines = append(lines, text(msg)) }
+		if c.AllowOrigin != "" {
+			add(locales.ResCORSOrigin(cx, c.AllowOrigin))
+		}
+		if c.AllowMethods != "" {
+			add(locales.ResCORSMethods(cx, c.AllowMethods))
+		}
+		if c.AllowHeaders != "" {
+			add(locales.ResCORSHeaders(cx, c.AllowHeaders))
+		}
+		if c.AllowCredentials {
+			add(locales.ResCORSCredentials(cx))
+		}
+		for _, issue := range c.Issues {
+			lines = append(lines, body(issue, tone("warn")))
+		}
+		kids = append(kids, section(cx, locales.ResCORS(cx), lines))
+	}
+	if d := r.Redirection; d != nil {
+		https := locales.ResRedirNoHTTPS(cx)
+		if d.IsHTTPS {
+			https = locales.ResRedirHTTPS(cx)
+		}
+		lines := []core.Node{text(locales.ResRedirLine(cx, d.FromURL, d.ToURL, d.HopsCount)), muted(https)}
+		for _, issue := range d.Issues {
+			lines = append(lines, body(issue, tone("warn")))
+		}
+		kids = append(kids, section(cx, locales.ResRedirection(cx), lines))
+	}
+	return panel(kids)
+}
+
+// cookieFlags says a cookie's attributes.
+func cookieFlags(cx *core.Scope, c *checker.CookieInfo) string {
+	pick := func(ok bool, yes, no string) string {
+		if ok {
+			return yes
+		}
+		return no
+	}
+	same := locales.ResNoSameSite(cx)
+	if c.SameSite != "" {
+		same = locales.ResSameSite(cx, c.SameSite)
+	}
+	return strings.Join([]string{
+		pick(c.Secure, locales.ResFlagSecure(cx), locales.ResFlagNoSecure(cx)),
+		pick(c.HttpOnly, locales.ResFlagHTTPOnly(cx), locales.ResFlagNoHTTPOnly(cx)),
+		same,
+	}, ", ")
+}
+
+// panel scrolls the detail's content under its padding.
+func panel(kids []core.Node) core.Node {
+	return core.Scroll{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
+		core.View{Style: core.Style{Gap: 10, Padding: core.All(16)}, Children: kids},
+	}}
+}
+
+// section is a titled list of lines; "none" when it has no line.
+func section(cx *core.Scope, title string, lines []core.Node) core.Node {
+	colors := ui.ColorsOf(cx)
+	if len(lines) == 0 {
+		lines = []core.Node{core.Text{Content: locales.ResNone(cx),
+			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}}
+	}
+	head := core.Text{Content: title, Role: core.RoleHeader, StyleFunc: func() core.Style {
+		return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold})
+	}}
+	return core.View{Style: core.Style{Gap: 4}, Children: append([]core.Node{head}, lines...)}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

@@ -10,14 +10,6 @@ import (
 // The screens still placeholders, showing their title until their own
 // tasks fill them (the Import screen is in import.go).
 
-// ResultsScreen lists the last scan's results.
-type ResultsScreen struct{ S *State }
-
-// Render shows the screen.
-func (ResultsScreen) Render(cx *core.Scope) core.Node {
-	return screenFrame(cx, func() string { return locales.NavResults(cx) })
-}
-
 // SummaryScreen sums up the last scan.
 type SummaryScreen struct{ S *State }
 
@@ -30,8 +22,11 @@ func (SummaryScreen) Render(cx *core.Scope) core.Node {
 // children, filling the content.
 func screenFrame(cx *core.Scope, title func() string, children ...core.Node) core.Node {
 	colors := ui.ColorsOf(cx)
-	head := core.Text{TestID: "page-title", Role: core.RoleHeader, ContentFunc: title,
+	head := core.Text{TestID: idPageTitle, Role: core.RoleHeader, ContentFunc: title,
 		StyleFunc: func() core.Style { return ui.TypeHeading.Merge(core.Style{Color: colors.Text()}) }}
 	return core.View{Style: core.Style{FlexGrow: 1, Gap: 16, Padding: core.All(24)},
 		Children: append([]core.Node{head}, children...)}
 }
+
+// idPageTitle is the test ID of every screen's title.
+const idPageTitle = "page-title"
