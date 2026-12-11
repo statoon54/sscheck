@@ -1,15 +1,18 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/statoon54/sscheck/internal/checker"
 	"github.com/statoon54/sscheck/internal/config"
+	"github.com/statoon54/sscheck/internal/export"
 	targetlist "github.com/statoon54/sscheck/internal/targets"
 	"github.com/statoon54/sscheck/internal/ui"
 	"github.com/statoon54/sscheck/internal/version"
@@ -43,6 +46,7 @@ var (
 	workers         int
 	noSummary       bool
 	configPath      string
+	xlsxPath        string
 )
 
 var rootCmd = &cobra.Command{
@@ -99,11 +103,22 @@ func checkMySecurityHeaders(cmd *cobra.Command, args []string) {
 	opts.JSONOutput = jsonOutput
 
 	if interactive && !jsonOutput {
+		if xlsxPath != "" {
+			fmt.Fprintln(os.Stderr, "Error: --xlsx cannot be combined with --interactive")
+			os.Exit(1)
+		}
 		// Interactive mode with bubbletea
 		ui.RunInteractive(targets, &opts)
-	} else {
-		// CLI mode
-		runCLI(targets, &opts, cfg.NoSummary)
+		return
+	}
+
+	// CLI mode
+	results := runCLI(targets, &opts, cfg.NoSummary)
+	if xlsxPath != "" {
+		if err := writeXLSXFile(xlsxPath, results, &cfg, time.Now()); err != nil {
+			fmt.Fprintf(os.Stderr, "Error writing Excel export: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }
 
@@ -148,6 +163,7 @@ func registerFlags(cmd *cobra.Command) {
 		BoolVarP(&interactive, "interactive", "i", false, "Run in interactive mode with TUI")
 	cmd.Flags().IntVarP(&workers, "workers", "w", 10, "Number of concurrent workers")
 	cmd.Flags().BoolVar(&noSummary, "no-summary", false, "Disable score summary table")
+	cmd.Flags().StringVar(&xlsxPath, "xlsx", "", "Write the results to an Excel (.xlsx) file")
 }
 
 // resolveConfig loads the config file, then lets explicitly set flags override it.
@@ -262,8 +278,20 @@ func parseCustomHeaders(headers []string) map[string]string {
 	return result
 }
 
-// Run the checker in CLI mode
-func runCLI(targets []string, opts *checker.Options, noSummary bool) {
+// writeXLSXFile writes the Excel export to path. The target directory must exist.
+func writeXLSXFile(path string, results []*checker.Result, cfg *config.Config, at time.Time) error {
+	var buf bytes.Buffer
+	if err := export.WriteXLSX(&buf, results, *cfg, at); err != nil {
+		return fmt.Errorf("build workbook: %w", err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil { //nolint:gosec // exported report, not a secret
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
+}
+
+// Run the checker in CLI mode and return the results.
+func runCLI(targets []string, opts *checker.Options, noSummary bool) []*checker.Result {
 	c := checker.New(opts)
 
 	// Start spinner for non-JSON output
@@ -292,6 +320,7 @@ func runCLI(targets []string, opts *checker.Options, noSummary bool) {
 			printScoreSummary(results)
 		}
 	}
+	return results
 }
 
 // runWithSpinner runs the check with a spinner animation using ysmrr

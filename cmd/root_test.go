@@ -1,15 +1,20 @@
 package cmd
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gookit/color"
 	"github.com/spf13/cobra"
+	"github.com/xuri/excelize/v2"
 
+	"github.com/statoon54/sscheck/internal/checker"
 	"github.com/statoon54/sscheck/internal/config"
 )
 
@@ -294,5 +299,47 @@ func TestResolveConfigFileHeadersKept(t *testing.T) {
 func TestResolveConfigBrokenYAML(t *testing.T) {
 	if _, err := resolveWith(t, "workers: [\n"); err == nil {
 		t.Error("want error for broken YAML")
+	}
+}
+
+func TestXLSXFlagWritesFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Frame-Options", "DENY")
+	}))
+	defer srv.Close()
+
+	cfg := config.Default()
+	opts := cfg.Options()
+	opts.JSONOutput = true
+	results := checker.New(&opts).CheckAll([]string{srv.URL})
+
+	out := filepath.Join(t.TempDir(), "out.xlsx")
+	if err := writeXLSXFile(out, results, &cfg, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenFile(out)
+	if err != nil {
+		t.Fatalf("exported file unreadable: %v", err)
+	}
+	defer f.Close() //nolint:errcheck // test cleanup
+	rows, err := f.GetRows("Résultats")
+	if err != nil || len(rows) != 2 {
+		t.Errorf("rows = %v, err = %v", rows, err)
+	}
+
+	cmd := &cobra.Command{Use: "x"}
+	registerFlags(cmd)
+	if err := cmd.ParseFlags([]string{"--xlsx", "out.xlsx"}); err != nil {
+		t.Fatalf("--xlsx flag not registered: %v", err)
+	}
+}
+
+func TestXLSXMissingDirectoryIsError(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "nope", "out.xlsx")
+	if err := writeXLSXFile(out, nil, &config.Config{}, time.Now()); err == nil {
+		t.Fatal("expected an error for a nonexistent directory")
+	}
+	if _, err := os.Stat(filepath.Dir(out)); err == nil {
+		t.Error("directory must not be created")
 	}
 }
