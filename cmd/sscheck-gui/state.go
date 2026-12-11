@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"reflect"
+	"slices"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 
 	"github.com/statoon54/sscheck/internal/checker"
 	"github.com/statoon54/sscheck/internal/config"
+	"github.com/statoon54/sscheck/internal/targets"
 )
 
 // ScanFunc scans targets with opts, calling progress as each target is
@@ -37,6 +39,9 @@ type State struct {
 
 	// Targets are the servers to scan, keyed by themselves.
 	Targets *core.Collection[string, string]
+	// Duplicates counts the duplicates ignored while filling the current
+	// list; Clear resets it.
+	Duplicates *core.Signal[int]
 	// Saved is the configuration as written in the config file; scans use it.
 	Saved *core.Signal[config.Config]
 	// LoadErr is why the config file could not be read at start, or "".
@@ -67,18 +72,19 @@ func NewState(cx *core.Scope, d Deps) *State {
 		d.Now = time.Now
 	}
 	s := &State{
-		Deps:    d,
-		Targets: core.NewCollection(cx, func(t string) string { return t }, nil),
-		Saved:   core.NewSignalFunc(cx, config.Default(), configEqual),
-		LoadErr: core.NewSignal(cx, ""),
-		SaveErr: core.NewSignal(cx, ""),
-		Results: core.NewSignalFunc[[]*checker.Result](cx, nil, nil),
-		Running: core.NewSignal(cx, false),
-		Done:    core.NewSignal(cx, 0),
-		Total:   core.NewSignal(cx, 0),
-		Failed:  core.NewSignal(cx, 0),
-		ScanAt:  core.NewSignal(cx, time.Time{}),
-		Page:    core.NewSignal(cx, pageImport),
+		Deps:       d,
+		Targets:    core.NewCollection(cx, func(t string) string { return t }, nil),
+		Duplicates: core.NewSignal(cx, 0),
+		Saved:      core.NewSignalFunc(cx, config.Default(), configEqual),
+		LoadErr:    core.NewSignal(cx, ""),
+		SaveErr:    core.NewSignal(cx, ""),
+		Results:    core.NewSignalFunc[[]*checker.Result](cx, nil, nil),
+		Running:    core.NewSignal(cx, false),
+		Done:       core.NewSignal(cx, 0),
+		Total:      core.NewSignal(cx, 0),
+		Failed:     core.NewSignal(cx, 0),
+		ScanAt:     core.NewSignal(cx, time.Time{}),
+		Page:       core.NewSignal(cx, pageImport),
 	}
 	path := d.ConfigPath
 	go func() {
@@ -119,4 +125,27 @@ func (s *State) SaveConfig(cx *core.Scope, c config.Config, done func(error)) { 
 // configEqual compares configurations field by field, headers included.
 func configEqual(a, b config.Config) bool { //nolint:gocritic // the signal's equal takes values
 	return reflect.DeepEqual(a, b)
+}
+
+// AddTargets adds in to the list, keeping its order and ignoring what the
+// list already holds, and says how many were added and how many were
+// duplicates (of the list or of each other).
+func (s *State) AddTargets(in []string) (added, duplicates int) {
+	before := s.Targets.Items()
+	out, removed := targets.Dedupe(append(slices.Clone(before), in...))
+	s.Targets.Replace(out)
+	s.Duplicates.Update(func(n int) int { return n + removed })
+	return len(out) - len(before), removed
+}
+
+// ClearTargets empties the list and forgets the duplicates counted.
+func (s *State) ClearTargets() {
+	s.Targets.Replace(nil)
+	s.Duplicates.Set(0)
+}
+
+// StartScan starts the scan of the listed targets and shows the results.
+// This is a stub until the scan task fills it.
+func (s *State) StartScan(*core.Scope) {
+	s.Page.Set(pageResults)
 }

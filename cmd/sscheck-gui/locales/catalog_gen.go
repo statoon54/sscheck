@@ -49,6 +49,10 @@ var Parameters = map[string][]string{
 	"ConfigSummary":   {"workers", "method", "timeout"},
 	"ConfigLoadError": {"path", "reason"},
 	"ThemeSaveError":  {"reason"},
+	"ImportRemove":    {"target"},
+	"ImportCount":     {"count", "duplicates"},
+	"ImportScan":      {"count"},
+	"ImportReadError": {"name", "reason"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -60,6 +64,10 @@ type Translation struct {
 	ConfigSummary   func(workers int, method string, timeout int) string
 	ConfigLoadError func(path string, reason string) string
 	ThemeSaveError  func(reason string) string
+	ImportRemove    func(target string) string
+	ImportCount     func(count int, duplicates int) string
+	ImportScan      func(count int) string
+	ImportReadError func(name string, reason string) string
 }
 
 var supplied = map[string]Translation{}
@@ -77,6 +85,15 @@ const (
 	textThemeLabel
 	textThemeLight
 	textThemeDark
+	textImportTitle
+	textImportSubtitle
+	textImportOpenFile
+	textImportClear
+	textImportPasteLabel
+	textImportPastePlaceholder
+	textImportPasteAdd
+	textImportListLabel
+	textImportEmpty
 	numTexts
 )
 
@@ -94,18 +111,29 @@ var keyOfText = [numTexts]string{
 	"themeLabel",
 	"themeLight",
 	"themeDark",
+	"importTitle",
+	"importSubtitle",
+	"importOpenFile",
+	"importClear",
+	"importPasteLabel",
+	"importPastePlaceholder",
+	"importPasteAdd",
+	"importListLabel",
+	"importEmpty",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDark",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.",
 	[]uint16{
-		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4,
+		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
+		20, 15, 15, 15,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombre",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.",
 	[]uint16{
-		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6,
+		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
+		21, 19, 20, 29,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -180,6 +208,18 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ThemeSaveError != nil {
 		s.ThemeSaveError = t.ThemeSaveError
+	}
+	if t.ImportRemove != nil {
+		s.ImportRemove = t.ImportRemove
+	}
+	if t.ImportCount != nil {
+		s.ImportCount = t.ImportCount
+	}
+	if t.ImportScan != nil {
+		s.ImportScan = t.ImportScan
+	}
+	if t.ImportReadError != nil {
+		s.ImportReadError = t.ImportReadError
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -385,6 +425,245 @@ func (msgs Messages) ThemeSaveError(reason string) string {
 			return "Couldn't save the theme: " + msgs.arg(reason)
 		case "fr":
 			return "Impossible d'enregistrer le thème : " + reason
+		}
+	}
+}
+
+// ImportTitle says "Import servers"
+// in the language the app shows under cx.
+//
+// Title of the Import screen.
+func ImportTitle(cx *core.Scope) string { return textFor(cx, textImportTitle) }
+
+// ImportTitle is the package's ImportTitle in the language of msgs.
+func (msgs Messages) ImportTitle() string { return msgs.text(textImportTitle) }
+
+// ImportSubtitle says "Open a text file or paste a list, one server per line."
+// in the language the app shows under cx.
+//
+// Subtitle under the title of the Import screen.
+func ImportSubtitle(cx *core.Scope) string { return textFor(cx, textImportSubtitle) }
+
+// ImportSubtitle is the package's ImportSubtitle in the language of msgs.
+func (msgs Messages) ImportSubtitle() string { return msgs.text(textImportSubtitle) }
+
+// ImportOpenFile says "Open a file…"
+// in the language the app shows under cx.
+//
+// Button that opens a file picker to read servers from text files.
+func ImportOpenFile(cx *core.Scope) string { return textFor(cx, textImportOpenFile) }
+
+// ImportOpenFile is the package's ImportOpenFile in the language of msgs.
+func (msgs Messages) ImportOpenFile() string { return msgs.text(textImportOpenFile) }
+
+// ImportClear says "Clear the list"
+// in the language the app shows under cx.
+//
+// Button that removes every server from the list.
+func ImportClear(cx *core.Scope) string { return textFor(cx, textImportClear) }
+
+// ImportClear is the package's ImportClear in the language of msgs.
+func (msgs Messages) ImportClear() string { return msgs.text(textImportClear) }
+
+// ImportPasteLabel says "Paste servers"
+// in the language the app shows under cx.
+//
+// Names the multiline field where servers are pasted.
+func ImportPasteLabel(cx *core.Scope) string { return textFor(cx, textImportPasteLabel) }
+
+// ImportPasteLabel is the package's ImportPasteLabel in the language of msgs.
+func (msgs Messages) ImportPasteLabel() string { return msgs.text(textImportPasteLabel) }
+
+// ImportPastePlaceholder says "One server per line,"
+// in the language the app shows under cx.
+//
+// Placeholder of the paste field.
+func ImportPastePlaceholder(cx *core.Scope) string { return textFor(cx, textImportPastePlaceholder) }
+
+// ImportPastePlaceholder is the package's ImportPastePlaceholder in the language of msgs.
+func (msgs Messages) ImportPastePlaceholder() string { return msgs.text(textImportPastePlaceholder) }
+
+// ImportPasteAdd says "Add to the list"
+// in the language the app shows under cx.
+//
+// Button that adds the pasted servers to the list.
+func ImportPasteAdd(cx *core.Scope) string { return textFor(cx, textImportPasteAdd) }
+
+// ImportPasteAdd is the package's ImportPasteAdd in the language of msgs.
+func (msgs Messages) ImportPasteAdd() string { return msgs.text(textImportPasteAdd) }
+
+// ImportListLabel says "Servers to scan"
+// in the language the app shows under cx.
+//
+// Names the list of servers to scan.
+func ImportListLabel(cx *core.Scope) string { return textFor(cx, textImportListLabel) }
+
+// ImportListLabel is the package's ImportListLabel in the language of msgs.
+func (msgs Messages) ImportListLabel() string { return msgs.text(textImportListLabel) }
+
+// ImportEmpty says "No servers yet."
+// in the language the app shows under cx.
+//
+// Shown in place of the list when it is empty.
+func ImportEmpty(cx *core.Scope) string { return textFor(cx, textImportEmpty) }
+
+// ImportEmpty is the package's ImportEmpty in the language of msgs.
+func (msgs Messages) ImportEmpty() string { return msgs.text(textImportEmpty) }
+
+// ImportRemove says "Remove {target}"
+// in the language the app shows under cx.
+//
+// Names the button that removes one server from the list.
+func ImportRemove(cx *core.Scope, target string) string { return For(cx).ImportRemove(target) }
+
+// ImportRemove is the package's ImportRemove in the language of msgs.
+func (msgs Messages) ImportRemove(target string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportRemove(target))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportRemove; f != nil {
+			return f(target)
+		}
+		switch lang {
+		case "", "en":
+			return "Remove " + msgs.arg(target)
+		case "fr":
+			return "Retirer " + target
+		}
+	}
+}
+
+// ImportCount says "{count, plural, one {# server} other {# servers}} · {duplicates, plural, one {# duplicate ignored} other {# duplicates ignored}}"
+// in the language the app shows under cx.
+//
+// Under the list, how many servers it holds and how many duplicates were ignored while adding.
+func ImportCount(cx *core.Scope, count int, duplicates int) string {
+	return For(cx).ImportCount(count, duplicates)
+}
+
+// ImportCount is the package's ImportCount in the language of msgs.
+func (msgs Messages) ImportCount(count int, duplicates int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportCount(count, duplicates))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportCount; f != nil {
+			return f(count, duplicates)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" server")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" servers")
+			}
+			b.WriteString(" · ")
+			switch i18n.Cardinal("en", float64(duplicates)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(duplicates))))
+				b.WriteString(" duplicate ignored")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(duplicates))))
+				b.WriteString(" duplicates ignored")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" serveur")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" serveurs")
+			}
+			b.WriteString(" · ")
+			switch i18n.Cardinal("fr", float64(duplicates)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(duplicates)))
+				b.WriteString(" doublon ignoré")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(duplicates)))
+				b.WriteString(" doublons ignorés")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportScan says "{count, plural, one {Scan # server} other {Scan # servers}}"
+// in the language the app shows under cx.
+//
+// Button that starts the scan of the listed servers.
+func ImportScan(cx *core.Scope, count int) string { return For(cx).ImportScan(count) }
+
+// ImportScan is the package's ImportScan in the language of msgs.
+func (msgs Messages) ImportScan(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportScan(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportScan; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString("Scan ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" server")
+			default:
+				b.WriteString("Scan ")
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" servers")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString("Analyser ")
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" serveur")
+			default:
+				b.WriteString("Analyser ")
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" serveurs")
+			}
+			return b.String()
+		}
+	}
+}
+
+// ImportReadError says "Couldn't read {name}: {reason}"
+// in the language the app shows under cx.
+//
+// Shown when a picked file cannot be read; the list is kept.
+func ImportReadError(cx *core.Scope, name string, reason string) string {
+	return For(cx).ImportReadError(name, reason)
+}
+
+// ImportReadError is the package's ImportReadError in the language of msgs.
+func (msgs Messages) ImportReadError(name string, reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportReadError(name, reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportReadError; f != nil {
+			return f(name, reason)
+		}
+		switch lang {
+		case "", "en":
+			return "Couldn't read " + msgs.arg(name) + ": " + msgs.arg(reason)
+		case "fr":
+			return "Impossible de lire " + name + " : " + reason
 		}
 	}
 }

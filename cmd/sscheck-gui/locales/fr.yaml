@@ -12,3 +12,16 @@ themeLight: Clair
 themeDark: Sombre
 configLoadError: "Impossible de lire la configuration {path} : {reason}. Valeurs par défaut utilisées."
 themeSaveError: "Impossible d'enregistrer le thème : {reason}"
+importTitle: Importer des serveurs
+importSubtitle: Ouvrez un fichier texte ou collez une liste, un serveur par ligne.
+importOpenFile: Ouvrir un fichier…
+importClear: Vider la liste
+importPasteLabel: Coller des serveurs
+importPastePlaceholder: Un serveur par ligne, # pour les commentaires
+importPasteAdd: Ajouter à la liste
+importListLabel: Serveurs à analyser
+importEmpty: Aucun serveur pour le moment.
+importRemove: Retirer {target}
+importCount: "{count, plural, one {# serveur} other {# serveurs}} · {duplicates, plural, one {# doublon ignoré} other {# doublons ignorés}}"
+importScan: "{count, plural, one {Analyser # serveur} other {Analyser # serveurs}}"
+importReadError: "Impossible de lire {name} : {reason}"

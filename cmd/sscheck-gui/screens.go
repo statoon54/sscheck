@@ -7,16 +7,8 @@ import (
 	"github.com/statoon54/sscheck/cmd/sscheck-gui/locales"
 )
 
-// The four screens, placeholders showing their title until their own
-// tasks fill them.
-
-// ImportScreen imports the servers to scan.
-type ImportScreen struct{ S *State }
-
-// Render shows the screen.
-func (ImportScreen) Render(cx *core.Scope) core.Node {
-	return screenFrame(cx, func() string { return locales.NavImport(cx) })
-}
+// The screens still placeholders, showing their title until their own
+// tasks fill them (the Import screen is in import.go).
 
 // ConfigScreen edits and saves the scan options.
 type ConfigScreen struct{ S *State }

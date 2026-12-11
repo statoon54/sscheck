@@ -32,3 +32,42 @@ configLoadError:
 themeSaveError:
   message: "Couldn't save the theme: {reason}"
   description: Shown when writing the chosen theme to the configuration file fails.
+importTitle:
+  message: Import servers
+  description: Title of the Import screen.
+importSubtitle:
+  message: Open a text file or paste a list, one server per line.
+  description: Subtitle under the title of the Import screen.
+importOpenFile:
+  message: Open a file…
+  description: Button that opens a file picker to read servers from text files.
+importClear:
+  message: Clear the list
+  description: Button that removes every server from the list.
+importPasteLabel:
+  message: Paste servers
+  description: Names the multiline field where servers are pasted.
+importPastePlaceholder:
+  message: One server per line, # for comments
+  description: Placeholder of the paste field.
+importPasteAdd:
+  message: Add to the list
+  description: Button that adds the pasted servers to the list.
+importListLabel:
+  message: Servers to scan
+  description: Names the list of servers to scan.
+importEmpty:
+  message: No servers yet.
+  description: Shown in place of the list when it is empty.
+importRemove:
+  message: Remove {target}
+  description: Names the button that removes one server from the list.
+importCount:
+  message: "{count, plural, one {# server} other {# servers}} · {duplicates, plural, one {# duplicate ignored} other {# duplicates ignored}}"
+  description: Under the list, how many servers it holds and how many duplicates were ignored while adding.
+importScan:
+  message: "{count, plural, one {Scan # server} other {Scan # servers}}"
+  description: Button that starts the scan of the listed servers.
+importReadError:
+  message: "Couldn't read {name}: {reason}"
+  description: Shown when a picked file cannot be read; the list is kept.

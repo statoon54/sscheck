@@ -51,7 +51,7 @@ func TestSidebarNavigates(t *testing.T) {
 		{"nav-config", "Configuration"},
 		{"nav-results", "Results"},
 		{"nav-summary", "Summary"},
-		{"nav-import", "Import"},
+		{"nav-import", "Import servers"},
 	} {
 		app.Press("id:" + tc.nav)
 		if got := app.Find("id:page-title").Text; got != tc.title {
