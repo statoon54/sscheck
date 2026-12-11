@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -25,12 +26,15 @@ func fakeScan(context.Context, []string, checker.Options, func(int, int, *checke
 	return nil
 }
 
-// start runs the app on a desktop in English with its config file at path.
+// start runs the app on a desktop in English with its config file at path,
+// once the file was read.
 func start(t *testing.T, path string) *nsgotest.App {
 	t.Helper()
-	deps := Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now}
-	return nsgotest.Start(t, NewRoot(deps), nsgotest.Size(1100, 720),
-		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en-US"}))
+	load, read := trackedLoad()
+	app := startWith(t, Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now, Load: load})
+	app.WaitUntil(5*time.Second, read.Load)
+	app.Settle()
+	return app
 }
 
 func tempConfig(t *testing.T) string {
@@ -84,12 +88,12 @@ func TestThemeToggleSavesConfig(t *testing.T) {
 }
 
 func TestThemeSaveErrorIsShown(t *testing.T) {
-	// A directory where the config file should be makes the write fail.
-	path := tempConfig(t)
-	if err := os.Mkdir(path, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	app := start(t, path)
+	// The file reads, but writing it fails.
+	load, read := trackedLoad()
+	app := startWith(t, Deps{ConfigPath: tempConfig(t), Scan: fakeScan, Now: time.Now, Load: load,
+		Save: func(string, config.Config) error { return errors.New("disk full") }})
+	app.WaitUntil(5*time.Second, read.Load)
+	app.Settle()
 	app.Press("id:theme-dark")
 	app.WaitFor("id:save-error", 5*time.Second)
 	if app.Appearance == core.AppearanceDark {

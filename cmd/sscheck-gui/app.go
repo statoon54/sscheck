@@ -25,7 +25,7 @@ func NewRoot(d Deps) func(*core.Scope) core.Node {
 			applyTheme(cx, t)
 			theme.Set(t)
 		})
-		setTheme := func(t string) { s.SetTheme(cx, t) }
+		setTheme := s.SetTheme
 		open := core.NewSignal(cx, true)
 		return ui.SidebarShell{
 			TestID: "shell",

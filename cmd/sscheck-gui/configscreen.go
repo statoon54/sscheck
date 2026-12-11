@@ -127,12 +127,17 @@ func (f *ConfigForm) Defaults() {
 }
 
 // Save validates the form and, if it is valid, saves it off the engine.
-func (f *ConfigForm) Save(cx *core.Scope) {
+func (f *ConfigForm) Save() {
 	f.ErrField.Set("")
 	f.SaveErr.Set("")
 	f.Done.Set(false)
 	c := f.Config()
-	c.Theme = f.s.Latest().Theme // the theme may have just been chosen
+	// The theme shown, which may have just been chosen, or not been saved
+	// as the file could not be read.
+	c.Theme = f.s.Latest().Theme
+	if !f.s.loaded || f.s.LoadErr.GetUntracked() != "" {
+		c.Theme = f.s.Theme.GetUntracked()
+	}
 	if err := c.Validate(); err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
@@ -142,7 +147,7 @@ func (f *ConfigForm) Save(cx *core.Scope) {
 		}
 		return
 	}
-	f.s.SaveConfig(cx, c, func(err error) {
+	f.s.SaveConfig(c, func(err error) {
 		if err != nil {
 			f.SaveErr.Set(err.Error())
 			return
@@ -308,7 +313,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 	display := ui.FormSection{TitleFunc: func() string { return locales.CfgDisplay(cx) }, TestID: "cfg-section-display", Children: []core.Node{
 		ui.FormRow{TitleFunc: func() string { return locales.CfgTheme(cx) }, Control: ui.Tabs[string]{TestID: "cfg-theme",
 			Variant: ui.TabsSegmented, Size: ui.SizeSmall, LabelFunc: func() string { return locales.CfgTheme(cx) },
-			Options: themeOpts, Value: s.Theme.Get, OnChange: func(t string) { s.SetTheme(cx, t) }}},
+			Options: themeOpts, Value: s.Theme.Get, OnChange: s.SetTheme}},
 		check("cfg-show-info", func() string { return locales.CfgShowInfo(cx) }, func() bool { return get().ShowInfo },
 			func(c *config.Config, v bool) { c.ShowInfo = v }),
 		check("cfg-show-cache", func() string { return locales.CfgShowCache(cx) }, func() bool { return get().ShowCache },
@@ -348,7 +353,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 		}},
 		ui.Button{TestID: "cfg-defaults", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.CfgDefaults(cx) },
 			OnPress: f.Defaults},
-		ui.Button{TestID: "cfg-save", TextFunc: func() string { return locales.CfgSave(cx) }, OnPress: func() { f.Save(cx) }},
+		ui.Button{TestID: "cfg-save", TextFunc: func() string { return locales.CfgSave(cx) }, OnPress: f.Save},
 	}}
 
 	return screenFrame(cx, func() string { return locales.NavConfig(cx) },

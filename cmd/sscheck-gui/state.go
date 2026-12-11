@@ -24,6 +24,10 @@ type Deps struct {
 	ConfigPath string
 	Scan       ScanFunc
 	Now        func() time.Time
+	// Load and Save read and write the config file, off the engine; nil
+	// means config.Load and config.Save.
+	Load func(path string) (config.Config, error)
+	Save func(path string, c config.Config) error
 }
 
 // Pages of the sidebar, as State.Page names them.
@@ -63,6 +67,11 @@ type State struct {
 	// Row is the Results screen's selected row, -1 for none.
 	Row *core.Signal[int]
 
+	// ImportErr is why the last import failed, or "". It lives here so
+	// that a file read that ends after the Import screen was left still
+	// says so on return.
+	ImportErr *core.Signal[string]
+
 	// ExportErr is why the last Excel export failed, or "".
 	ExportErr *core.Signal[string]
 	// Toaster shows the toasts, such as a finished export's.
@@ -87,6 +96,10 @@ type State struct {
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
 	saved bool
+	// loaded says Saved is what the config file holds: the file was read
+	// and valid, or a save wrote it. Until then a theme choice is shown but
+	// not saved, so as not to write defaults over the user's file.
+	loaded bool
 	// queue holds the saves waiting for the one being written, in the order
 	// they were asked; writing says one is being written.
 	queue   []saveRequest
@@ -108,6 +121,12 @@ func NewState(cx *core.Scope, d Deps) *State {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
+	if d.Load == nil {
+		d.Load = config.Load
+	}
+	if d.Save == nil {
+		d.Save = config.Save
+	}
 	s := &State{
 		Deps:       d,
 		root:       cx,
@@ -124,6 +143,7 @@ func NewState(cx *core.Scope, d Deps) *State {
 		ScanAt:     core.NewSignal(cx, time.Time{}),
 		Page:       core.NewSignal(cx, pageImport),
 		Row:        core.NewSignal(cx, -1),
+		ImportErr:  core.NewSignal(cx, ""),
 		ExportErr:  core.NewSignal(cx, ""),
 		Toaster:    ui.NewToaster(cx),
 		Theme:      core.NewSignal(cx, config.Default().Theme),
@@ -136,15 +156,20 @@ func NewState(cx *core.Scope, d Deps) *State {
 	s.Form = newConfigForm(cx, s)
 	path := d.ConfigPath
 	go func() {
-		c, err := config.Load(path)
+		c, err := d.Load(path)
+		if err == nil {
+			err = c.Validate()
+		}
 		cx.Post(func() {
 			if s.saved {
 				return
 			}
 			if err != nil {
+				// Saved keeps the defaults, which are not the file's.
 				s.LoadErr.Set(err.Error())
 				return
 			}
+			s.loaded = true
 			s.Saved.Set(c)
 		})
 	}()
@@ -155,12 +180,13 @@ func NewState(cx *core.Scope, d Deps) *State {
 // engine, makes it Saved if the write succeeded and calls done (which may
 // be nil) with the write's error. Saves are written one after the other in
 // the order they were asked, so the last one asked is what ends up on disk
-// and in Saved.
-func (s *State) SaveConfig(cx *core.Scope, c config.Config, done func(error)) { //nolint:gocritic // Config is passed by value as config.Save takes it
+// and in Saved. The answer comes through the app's scope, so leaving the
+// screen that asked does not lose it.
+func (s *State) SaveConfig(c config.Config, done func(error)) { //nolint:gocritic // Config is passed by value as config.Save takes it
 	s.requested = c
 	s.queue = append(s.queue, saveRequest{c: c, done: done})
 	if !s.writing {
-		s.writeNext(cx)
+		s.writeNext()
 	}
 }
 
@@ -176,7 +202,7 @@ func (s *State) Latest() config.Config {
 }
 
 // writeNext starts writing the oldest waiting save, if any.
-func (s *State) writeNext(cx *core.Scope) {
+func (s *State) writeNext() {
 	if len(s.queue) == 0 {
 		s.writing = false
 		return
@@ -184,27 +210,38 @@ func (s *State) writeNext(cx *core.Scope) {
 	s.writing = true
 	req := s.queue[0]
 	s.queue = s.queue[1:]
-	path := s.Deps.ConfigPath
+	path, save, cx := s.Deps.ConfigPath, s.Deps.Save, s.root
 	go func() {
-		err := config.Save(path, req.c)
+		err := save(path, req.c)
 		cx.Post(func() {
 			if err == nil {
-				s.saved = true
+				s.saved, s.loaded = true, true
 				s.LoadErr.Set("")
 				s.Saved.Set(req.c)
 			}
 			if req.done != nil {
 				req.done(err)
 			}
-			s.writeNext(cx)
+			s.writeNext()
 		})
 	}()
 }
 
 // SetTheme shows theme t at once and saves it, leaving the other fields of
 // the saved configuration as they are; if the save fails the saved theme
-// comes back and SaveErr says why.
-func (s *State) SetTheme(cx *core.Scope, t string) {
+// comes back and SaveErr says why. While the config file is not read, or
+// could not be, the theme is shown but not saved: saving it would write
+// the defaults over the file. An explicit save of the configuration
+// screen writes it then.
+func (s *State) SetTheme(t string) {
+	cx := s.root
+	if !s.loaded || s.LoadErr.GetUntracked() != "" {
+		if s.Theme.GetUntracked() != t {
+			s.Theme.Set(t)
+			applyTheme(cx, t)
+		}
+		return
+	}
 	c := s.Latest()
 	if c.Theme == t {
 		return
@@ -212,7 +249,7 @@ func (s *State) SetTheme(cx *core.Scope, t string) {
 	c.Theme = t
 	s.Theme.Set(t)
 	applyTheme(cx, t)
-	s.SaveConfig(cx, c, func(err error) {
+	s.SaveConfig(c, func(err error) {
 		if err != nil {
 			s.SaveErr.Set(err.Error())
 			// Not saved, so not applied: back to the saved theme.

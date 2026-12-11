@@ -193,10 +193,9 @@ func TestThemeSelectorSavesThemeOnly(t *testing.T) {
 func TestSavesAreSerialized(t *testing.T) {
 	path := tempConfig(t)
 	var s *State
-	var scope *core.Scope
 	deps := Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now}
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s, scope = NewState(cx, deps), cx
+		s = NewState(cx, deps)
 		return core.View{}
 	})
 	var done atomic.Int32
@@ -205,7 +204,7 @@ func TestSavesAreSerialized(t *testing.T) {
 		for w := 1; w <= 8; w++ {
 			c := config.Default()
 			c.Workers = w
-			s.SaveConfig(scope, c, func(error) { done.Add(1) })
+			s.SaveConfig(c, func(error) { done.Add(1) })
 		}
 	})
 	app.WaitUntil(5*time.Second, func() bool { return done.Load() == 8 })
@@ -224,16 +223,19 @@ func TestSavesAreSerialized(t *testing.T) {
 }
 
 // rawState runs NewState alone, to drive it from the engine's goroutine.
-func rawState(t *testing.T, path string) (*nsgotest.App, *State, *core.Scope) {
+func rawState(t *testing.T, path string) (*nsgotest.App, *State) {
 	t.Helper()
 	var s *State
-	var scope *core.Scope
-	deps := Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now}
+	load, read := trackedLoad()
+	deps := Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now, Load: load}
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		s, scope = NewState(cx, deps), cx
+		s = NewState(cx, deps)
 		return core.View{}
 	})
-	return app, s, scope
+	// The file read, as a user would wait for the window to show it.
+	app.WaitUntil(5*time.Second, read.Load)
+	app.Settle()
+	return app, s
 }
 
 // TestFormSaveAndThemeKeepBoth fires a form save and a theme change back to
@@ -242,17 +244,17 @@ func rawState(t *testing.T, path string) (*nsgotest.App, *State, *core.Scope) {
 func TestFormSaveAndThemeKeepBoth(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		do   func(s *State, cx *core.Scope)
+		do   func(s *State)
 	}{
-		{"save then theme", func(s *State, cx *core.Scope) { s.Form.Save(cx); s.SetTheme(cx, "dark") }},
-		{"theme then save", func(s *State, cx *core.Scope) { s.SetTheme(cx, "dark"); s.Form.Save(cx) }},
+		{"save then theme", func(s *State) { s.Form.Save(); s.SetTheme("dark") }},
+		{"theme then save", func(s *State) { s.SetTheme("dark"); s.Form.Save() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := tempConfig(t)
-			app, s, scope := rawState(t, path)
+			app, s := rawState(t, path)
 			app.Post(func() {
 				s.Form.edit(func(c *config.Config) { c.Workers = 20 })
-				tc.do(s, scope)
+				tc.do(s)
 			})
 			app.WaitUntil(5*time.Second, func() bool {
 				c, err := config.Load(path)
@@ -319,10 +321,10 @@ func TestSaveErrorKeepsExistingFile(t *testing.T) {
 // TestEditDuringSaveStaysDirty keeps an edit made while the save is written.
 func TestEditDuringSaveStaysDirty(t *testing.T) {
 	path := tempConfig(t)
-	app, s, scope := rawState(t, path)
+	app, s := rawState(t, path)
 	app.Post(func() {
 		s.Form.edit(func(c *config.Config) { c.Workers = 20 })
-		s.Form.Save(scope)
+		s.Form.Save()
 		s.Form.edit(func(c *config.Config) { c.Workers = 30 })
 	})
 	app.WaitUntil(5*time.Second, func() bool { return mustLoad(t, path).Workers == 20 })

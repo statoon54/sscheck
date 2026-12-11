@@ -62,7 +62,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 	s := sc.S
 	colors := ui.ColorsOf(cx)
 	text := core.NewSignal(cx, "")
-	errMsg := core.NewSignal(cx, "")
+	errMsg := s.ImportErr
 
 	openFile := func() {
 		cx.PickFiles(core.PickFilesOptions{Multiple: true, Types: []string{".txt"}}, func(files []core.File, err error) {
@@ -73,14 +73,17 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 			if len(files) == 0 {
 				return
 			}
-			// Read off the engine; the list changes only if all read.
+			// Read off the engine; the list changes only if all read. The
+			// answer comes through the app's scope, so leaving the screen
+			// meanwhile does not lose it.
+			root := s.root
 			go func() {
 				list, err := readTargetFiles(files)
-				cx.Post(func() {
+				root.Post(func() {
 					if err != nil {
 						var re *readError
 						if errors.As(err, &re) {
-							errMsg.Set(locales.ImportReadError(cx, re.Name, re.Err.Error()))
+							errMsg.Set(locales.ImportReadError(root, re.Name, re.Err.Error()))
 						} else {
 							errMsg.Set(err.Error())
 						}
