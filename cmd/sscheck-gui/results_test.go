@@ -100,6 +100,10 @@ func TestScanFillsTable(t *testing.T) {
 	if got := app.Find("id:results-average").Text; got != "Average (5 sites) 63" {
 		t.Errorf("footer = %q", got)
 	}
+	// The failed site's row says why, in the column of the missing headers.
+	if tbl := textsOf(app.Find("id:results-table")); !strings.Contains(tbl, "dial tcp: no such host") {
+		t.Errorf("the error is not in the table:\n%s", tbl)
+	}
 	if app.Exists("id:results-empty") {
 		t.Error("empty state shown with results")
 	}

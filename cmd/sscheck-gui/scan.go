@@ -36,8 +36,7 @@ func (s *State) StartScan(*core.Scope) {
 	s.Page.Set(pageResults)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	// Registered on the app's scope whatever scope the caller runs in.
-	cx.Run(func() { cx.Cleanup(cancel) })
+	s.cancel = cancel
 	scan := s.Deps.Scan
 	go func() {
 		defer cancel()

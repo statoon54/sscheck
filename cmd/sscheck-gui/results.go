@@ -80,7 +80,7 @@ func cellText(cx *core.Scope, r *checker.Result, key string) string {
 		return r.Grade
 	case colMissing:
 		if failed {
-			return "–"
+			return r.Error
 		}
 		return strconv.Itoa(len(r.MissingHeaders))
 	}
@@ -174,11 +174,13 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 // average is the table's foot: the mean score of the sites reached.
 func average(cx *core.Scope, s *State) core.Node {
 	colors := ui.ColorsOf(cx)
-	sum := func() report.Summary { return report.Summarize(s.Results.Get()) }
-	return core.Show{When: func() bool { return sum().OK > 0 }, Then: func(cx *core.Scope) core.Node {
+	// Summarized once per change of the results, whoever reads it.
+	sum := core.NewMemoFunc(cx, func() report.Summary { return report.Summarize(s.Results.Get()) },
+		func(a, b report.Summary) bool { return false })
+	return core.Show{When: func() bool { return sum.Get().OK > 0 }, Then: func(cx *core.Scope) core.Node {
 		return core.Text{TestID: "results-average", MaxLines: 1,
 			ContentFunc: func() string {
-				v := sum()
+				v := sum.Get()
 				return locales.ResAverage(cx, v.OK, v.AverageScore)
 			},
 			StyleFunc: func() core.Style {
@@ -198,11 +200,11 @@ func resultsTable(cx *core.Scope, s *State) core.Node {
 		NoColumnSelect: true,
 		Columns: func() []datatable.Column {
 			return []datatable.Column{
-				{Key: colSite, Title: locales.ResColSite(cx), Width: 190},
+				{Key: colSite, Title: locales.ResColSite(cx), Width: 170},
 				{Key: colStatus, Title: locales.ResColStatus(cx), Width: 80},
 				{Key: colScore, Title: locales.ResColScore(cx), Width: 70, Align: datatable.AlignEndColumn},
 				{Key: colGrade, Title: locales.ResColGrade(cx), Width: 76, Align: datatable.AlignCenterColumn},
-				{Key: colMissing, Title: locales.ResColMissing(cx), Width: 96, Align: datatable.AlignEndColumn},
+				{Key: colMissing, Title: locales.ResColMissing(cx), Width: 170, Align: datatable.AlignEndColumn},
 			}
 		},
 		Selection:         func() datatable.Selection { return datatable.Selection{Row: s.Row.Get(), Column: -1} },
@@ -253,6 +255,10 @@ func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node 
 				return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}
 			}
 			return chip(cx, text, r.Grade)
+		}
+		if c.Key == colMissing && r != nil && r.Error != "" && !c.Selected {
+			// The error stands where the count would.
+			color = func() core.Color { return themeColor(cx, "err") }
 		}
 		return core.Text{Content: text, MaxLines: 1,
 			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}

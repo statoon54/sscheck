@@ -71,6 +71,9 @@ type State struct {
 	// root is the app's scope, which outlives the screens: scans report
 	// to it, so leaving the Results screen does not lose them.
 	root *core.Scope
+	// cancel ends the running scan's context; NewState has the app's
+	// disposal call it.
+	cancel context.CancelFunc
 
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
@@ -114,6 +117,11 @@ func NewState(cx *core.Scope, d Deps) *State {
 		Row:        core.NewSignal(cx, -1),
 		Theme:      core.NewSignal(cx, config.Default().Theme),
 	}
+	cx.Cleanup(func() {
+		if s.cancel != nil {
+			s.cancel()
+		}
+	})
 	s.Form = newConfigForm(cx, s)
 	path := d.ConfigPath
 	go func() {
