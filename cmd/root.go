@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/statoon54/sscheck/internal/checker"
+	targetlist "github.com/statoon54/sscheck/internal/targets"
 	"github.com/statoon54/sscheck/internal/ui"
 	"github.com/statoon54/sscheck/internal/version"
 
@@ -162,18 +162,11 @@ func loadTargetsFromFile(filename string) ([]string, error) {
 		}
 	}()
 
-	var targets []string
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line != "" && !strings.HasPrefix(line, "#") {
-			targets = append(targets, line)
-		}
-	}
-	if err := scanner.Err(); err != nil {
+	parsed, err := targetlist.Parse(file)
+	if err != nil {
 		return nil, fmt.Errorf("error reading file: %w", err)
 	}
-	return targets, nil
+	return parsed, nil
 }
 
 // Parse custom headers from command-line arguments
