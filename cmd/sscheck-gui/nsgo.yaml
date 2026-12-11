@@ -1,0 +1,18 @@
+name: sscheck
+id: io.github.statoon54.sscheck
+version: 0.1.0
+
+# The app's icon: assets/Icon.png, a 1024-pixel render of
+# assets/logo/sscheck-icon.svg at the repository's root.
+icon:
+  png: assets/Icon.png
+
+dev:
+  target: native
+  hot_reload: true
+
+build:
+  output: dist
+  open: false
+  # A desktop app: sscheck-gui is not shipped for phones or the web.
+  targets: [macos_arm64, windows_x64, linux_x64]

@@ -12,8 +12,11 @@
 bin/
 *.out
 
-# GoReleaser build output
+# GoReleaser and nsgo build output
 dist/
+
+# nsgo's generated files (cmd/sscheck-gui)
+.nsgo/
 
 # Go workspace file
 go.work

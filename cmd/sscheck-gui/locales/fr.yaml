@@ -1,0 +1,14 @@
+appName: sscheck
+appTagline: Security Headers Check
+navImport: Import
+navConfig: Configuration
+navResults: Résultats
+navSummary: Récapitulatif
+toggleSidebar: Afficher ou masquer la barre latérale
+resizeSidebar: Redimensionner la barre latérale
+configSummary: "{workers, plural, one {# worker} other {# workers}} · {method} · {timeout, number} s"
+themeLabel: Thème
+themeLight: Clair
+themeDark: Sombre
+configLoadError: "Impossible de lire la configuration {path} : {reason}. Valeurs par défaut utilisées."
+themeSaveError: "Impossible d'enregistrer le thème : {reason}"

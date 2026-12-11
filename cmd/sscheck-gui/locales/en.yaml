@@ -1,0 +1,34 @@
+appName:
+  message: sscheck
+  description: The app's name, which its packages list it under.
+appTagline:
+  message: Security Headers Check
+  description: What the app does, under its name at the top of the sidebar.
+navImport:
+  message: Import
+  description: Sidebar entry and title of the screen that imports the servers to scan.
+navConfig:
+  message: Configuration
+  description: Sidebar entry and title of the screen that edits the scan options.
+navResults:
+  message: Results
+  description: Sidebar entry and title of the screen that lists the scan results.
+navSummary:
+  message: Summary
+  description: Sidebar entry and title of the screen that summarizes the last scan.
+toggleSidebar: Toggle sidebar
+resizeSidebar: Resize sidebar
+configSummary:
+  message: "{workers, plural, one {# worker} other {# workers}} · {method} · {timeout, number} s"
+  description: The active configuration, at the bottom of the sidebar.
+themeLabel:
+  message: Theme
+  description: Names the light/dark selector for assistive technology.
+themeLight: Light
+themeDark: Dark
+configLoadError:
+  message: "Couldn't read the configuration {path}: {reason}. Using the default values."
+  description: Shown when the configuration file exists but cannot be read or parsed.
+themeSaveError:
+  message: "Couldn't save the theme: {reason}"
+  description: Shown when writing the chosen theme to the configuration file fails.
