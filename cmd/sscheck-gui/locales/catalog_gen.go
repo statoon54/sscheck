@@ -68,6 +68,17 @@ var Parameters = map[string][]string{
 	"ResCORSMethods":     {"value"},
 	"ResCORSHeaders":     {"value"},
 	"ResRedirLine":       {"from", "to", "hops"},
+	"SumSubtitle":        {"date"},
+	"SumKpiTotalSub":     {"ok", "errors"},
+	"SumKpiBestSub":      {"score", "grade"},
+	"SumKpiPrioritySub":  {"count"},
+	"SumGradeTip":        {"grade", "count"},
+	"SumMissingCount":    {"sites", "total"},
+	"SumAttentionOpen":   {"site"},
+	"SumProblems":        {"names"},
+	"SumPoints":          {"score"},
+	"ExportDone":         {"path"},
+	"ExportError":        {"reason"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -98,6 +109,17 @@ type Translation struct {
 	ResCORSMethods     func(value string) string
 	ResCORSHeaders     func(value string) string
 	ResRedirLine       func(from string, to string, hops int) string
+	SumSubtitle        func(date string) string
+	SumKpiTotalSub     func(ok int, errors int) string
+	SumKpiBestSub      func(score int, grade string) string
+	SumKpiPrioritySub  func(count int) string
+	SumGradeTip        func(grade string, count int) string
+	SumMissingCount    func(sites int, total int) string
+	SumAttentionOpen   func(site string) string
+	SumProblems        func(names string) string
+	SumPoints          func(score int) string
+	ExportDone         func(path string) string
+	ExportError        func(reason string) string
 }
 
 var supplied = map[string]Translation{}
@@ -190,6 +212,19 @@ const (
 	textResCORSCredentials
 	textResRedirHTTPS
 	textResRedirNoHTTPS
+	textSumSubtitleNone
+	textSumDetail
+	textSumEmpty
+	textSumRunning
+	textSumKpiTotal
+	textSumKpiAverage
+	textSumKpiBest
+	textSumKpiPriority
+	textSumGradesTitle
+	textSumMissingTitle
+	textSumAttentionTitle
+	textSumAttentionNone
+	textToastClose
 	numTexts
 )
 
@@ -282,28 +317,43 @@ var keyOfText = [numTexts]string{
 	"resCORSCredentials",
 	"resRedirHTTPS",
 	"resRedirNoHTTPS",
+	"sumSubtitleNone",
+	"sumDetail",
+	"sumEmpty",
+	"sumRunning",
+	"sumKpiTotal",
+	"sumKpiAverage",
+	"sumKpiBest",
+	"sumKpiPriority",
+	"sumGradesTitle",
+	"sumMissingTitle",
+	"sumAttentionTitle",
+	"sumAttentionNone",
+	"toastClose",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPS",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.Close",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
 		6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4, 19,
 		25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5, 7,
 		5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6, 10,
-		8, 12, 11, 23, 13, 21,
+		8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9, 15, 18, 29,
+		19, 16, 5,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPS",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.Fermer",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
 		6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11, 26,
 		14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4, 9,
 		6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6, 11,
-		8, 13, 13, 24, 14, 21,
+		8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13, 23, 22, 39,
+		18, 17, 6,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -435,6 +485,39 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ResRedirLine != nil {
 		s.ResRedirLine = t.ResRedirLine
+	}
+	if t.SumSubtitle != nil {
+		s.SumSubtitle = t.SumSubtitle
+	}
+	if t.SumKpiTotalSub != nil {
+		s.SumKpiTotalSub = t.SumKpiTotalSub
+	}
+	if t.SumKpiBestSub != nil {
+		s.SumKpiBestSub = t.SumKpiBestSub
+	}
+	if t.SumKpiPrioritySub != nil {
+		s.SumKpiPrioritySub = t.SumKpiPrioritySub
+	}
+	if t.SumGradeTip != nil {
+		s.SumGradeTip = t.SumGradeTip
+	}
+	if t.SumMissingCount != nil {
+		s.SumMissingCount = t.SumMissingCount
+	}
+	if t.SumAttentionOpen != nil {
+		s.SumAttentionOpen = t.SumAttentionOpen
+	}
+	if t.SumProblems != nil {
+		s.SumProblems = t.SumProblems
+	}
+	if t.SumPoints != nil {
+		s.SumPoints = t.SumPoints
+	}
+	if t.ExportDone != nil {
+		s.ExportDone = t.ExportDone
+	}
+	if t.ExportError != nil {
+		s.ExportError = t.ExportError
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -1878,3 +1961,450 @@ func ResRedirNoHTTPS(cx *core.Scope) string { return textFor(cx, textResRedirNoH
 
 // ResRedirNoHTTPS is the package's ResRedirNoHTTPS in the language of msgs.
 func (msgs Messages) ResRedirNoHTTPS() string { return msgs.text(textResRedirNoHTTPS) }
+
+// SumSubtitle says "Overview of the scanned servers · last scan on {date}"
+// in the language the app shows under cx.
+//
+// Subtitle of the Summary screen: when the last scan started.
+func SumSubtitle(cx *core.Scope, date string) string { return For(cx).SumSubtitle(date) }
+
+// SumSubtitle is the package's SumSubtitle in the language of msgs.
+func (msgs Messages) SumSubtitle(date string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumSubtitle(date))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumSubtitle; f != nil {
+			return f(date)
+		}
+		switch lang {
+		case "", "en":
+			return "Overview of the scanned servers · last scan on " + msgs.arg(date)
+		case "fr":
+			return "Vue d'ensemble des serveurs analysés · dernière analyse le " + date
+		}
+	}
+}
+
+// SumSubtitleNone says "Overview of the scanned servers"
+// in the language the app shows under cx.
+//
+// Subtitle of the Summary screen before any scan.
+func SumSubtitleNone(cx *core.Scope) string { return textFor(cx, textSumSubtitleNone) }
+
+// SumSubtitleNone is the package's SumSubtitleNone in the language of msgs.
+func (msgs Messages) SumSubtitleNone() string { return msgs.text(textSumSubtitleNone) }
+
+// SumDetail says "Site details"
+// in the language the app shows under cx.
+//
+// Button that opens the Results screen.
+func SumDetail(cx *core.Scope) string { return textFor(cx, textSumDetail) }
+
+// SumDetail is the package's SumDetail in the language of msgs.
+func (msgs Messages) SumDetail() string { return msgs.text(textSumDetail) }
+
+// SumEmpty says "No scan yet — import servers"
+// in the language the app shows under cx.
+//
+// Shown on the Summary screen before any scan.
+func SumEmpty(cx *core.Scope) string { return textFor(cx, textSumEmpty) }
+
+// SumEmpty is the package's SumEmpty in the language of msgs.
+func (msgs Messages) SumEmpty() string { return msgs.text(textSumEmpty) }
+
+// SumRunning says "Scan in progress…"
+// in the language the app shows under cx.
+//
+// Shown on the Summary screen while the first results are awaited.
+func SumRunning(cx *core.Scope) string { return textFor(cx, textSumRunning) }
+
+// SumRunning is the package's SumRunning in the language of msgs.
+func (msgs Messages) SumRunning() string { return msgs.text(textSumRunning) }
+
+// SumKpiTotal says "Servers scanned"
+// in the language the app shows under cx.
+//
+// Label of the tile counting the servers.
+func SumKpiTotal(cx *core.Scope) string { return textFor(cx, textSumKpiTotal) }
+
+// SumKpiTotal is the package's SumKpiTotal in the language of msgs.
+func (msgs Messages) SumKpiTotal() string { return msgs.text(textSumKpiTotal) }
+
+// SumKpiTotalSub says "{ok, number} succeeded · {errors, plural, one {# error} other {# errors}}"
+// in the language the app shows under cx.
+//
+// Under the server count: how many succeeded and how many failed.
+func SumKpiTotalSub(cx *core.Scope, ok int, errors int) string {
+	return For(cx).SumKpiTotalSub(ok, errors)
+}
+
+// SumKpiTotalSub is the package's SumKpiTotalSub in the language of msgs.
+func (msgs Messages) SumKpiTotalSub(ok int, errors int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiTotalSub(ok, errors))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumKpiTotalSub; f != nil {
+			return f(ok, errors)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(ok))))
+			b.WriteString(" succeeded · ")
+			switch i18n.Cardinal("en", float64(errors)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(errors))))
+				b.WriteString(" error")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(errors))))
+				b.WriteString(" errors")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString(i18n.FormatNumber("fr", float64(ok)))
+			b.WriteString(" réussis · ")
+			switch i18n.Cardinal("fr", float64(errors)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(errors)))
+				b.WriteString(" en erreur")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(errors)))
+				b.WriteString(" en erreur")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SumKpiAverage says "Average score"
+// in the language the app shows under cx.
+//
+// Label of the tile showing the average score.
+func SumKpiAverage(cx *core.Scope) string { return textFor(cx, textSumKpiAverage) }
+
+// SumKpiAverage is the package's SumKpiAverage in the language of msgs.
+func (msgs Messages) SumKpiAverage() string { return msgs.text(textSumKpiAverage) }
+
+// SumKpiBest says "Best site"
+// in the language the app shows under cx.
+//
+// Label of the tile naming the best site.
+func SumKpiBest(cx *core.Scope) string { return textFor(cx, textSumKpiBest) }
+
+// SumKpiBest is the package's SumKpiBest in the language of msgs.
+func (msgs Messages) SumKpiBest() string { return msgs.text(textSumKpiBest) }
+
+// SumKpiBestSub says "{score, number} pts · {grade}"
+// in the language the app shows under cx.
+//
+// Under the best site: its score and grade.
+func SumKpiBestSub(cx *core.Scope, score int, grade string) string {
+	return For(cx).SumKpiBestSub(score, grade)
+}
+
+// SumKpiBestSub is the package's SumKpiBestSub in the language of msgs.
+func (msgs Messages) SumKpiBestSub(score int, grade string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiBestSub(score, grade))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumKpiBestSub; f != nil {
+			return f(score, grade)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(i18n.FormatNumber("en", float64(score))) + " pts · " + msgs.arg(grade)
+		case "fr":
+			return i18n.FormatNumber("fr", float64(score)) + " pts · " + grade
+		}
+	}
+}
+
+// SumKpiPriority says "To handle first"
+// in the language the app shows under cx.
+//
+// Label of the tile counting the sites graded D or lower.
+func SumKpiPriority(cx *core.Scope) string { return textFor(cx, textSumKpiPriority) }
+
+// SumKpiPriority is the package's SumKpiPriority in the language of msgs.
+func (msgs Messages) SumKpiPriority() string { return msgs.text(textSumKpiPriority) }
+
+// SumKpiPrioritySub says "{count, plural, one {site graded D or lower} other {sites graded D or lower}}"
+// in the language the app shows under cx.
+//
+// Under the priority count.
+func SumKpiPrioritySub(cx *core.Scope, count int) string { return For(cx).SumKpiPrioritySub(count) }
+
+// SumKpiPrioritySub is the package's SumKpiPrioritySub in the language of msgs.
+func (msgs Messages) SumKpiPrioritySub(count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiPrioritySub(count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumKpiPrioritySub; f != nil {
+			return f(count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString("site graded D or lower")
+			default:
+				b.WriteString("sites graded D or lower")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString("site noté D ou moins")
+			default:
+				b.WriteString("sites notés D ou moins")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SumGradesTitle says "Grade distribution"
+// in the language the app shows under cx.
+//
+// Title of the panel charting the grades.
+func SumGradesTitle(cx *core.Scope) string { return textFor(cx, textSumGradesTitle) }
+
+// SumGradesTitle is the package's SumGradesTitle in the language of msgs.
+func (msgs Messages) SumGradesTitle() string { return msgs.text(textSumGradesTitle) }
+
+// SumGradeTip says "{grade} · {count, plural, one {# site} other {# sites}}"
+// in the language the app shows under cx.
+//
+// Tooltip and label of a grade's bar.
+func SumGradeTip(cx *core.Scope, grade string, count int) string {
+	return For(cx).SumGradeTip(grade, count)
+}
+
+// SumGradeTip is the package's SumGradeTip in the language of msgs.
+func (msgs Messages) SumGradeTip(grade string, count int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumGradeTip(grade, count))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumGradeTip; f != nil {
+			return f(grade, count)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(grade))
+			b.WriteString(" · ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" site")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" sites")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString(grade)
+			b.WriteString(" · ")
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" site")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" sites")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SumMissingTitle says "Most frequent missing headers"
+// in the language the app shows under cx.
+//
+// Title of the panel charting the missing headers.
+func SumMissingTitle(cx *core.Scope) string { return textFor(cx, textSumMissingTitle) }
+
+// SumMissingTitle is the package's SumMissingTitle in the language of msgs.
+func (msgs Messages) SumMissingTitle() string { return msgs.text(textSumMissingTitle) }
+
+// SumMissingCount says "{sites, number} / {total, number}"
+// in the language the app shows under cx.
+//
+// Sites missing a header out of the sites reached.
+func SumMissingCount(cx *core.Scope, sites int, total int) string {
+	return For(cx).SumMissingCount(sites, total)
+}
+
+// SumMissingCount is the package's SumMissingCount in the language of msgs.
+func (msgs Messages) SumMissingCount(sites int, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumMissingCount(sites, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumMissingCount; f != nil {
+			return f(sites, total)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(i18n.FormatNumber("en", float64(sites))) + " / " + msgs.arg(i18n.FormatNumber("en", float64(total)))
+		case "fr":
+			return i18n.FormatNumber("fr", float64(sites)) + " / " + i18n.FormatNumber("fr", float64(total))
+		}
+	}
+}
+
+// SumAttentionTitle says "Points of attention"
+// in the language the app shows under cx.
+//
+// Title of the list of sites to look at.
+func SumAttentionTitle(cx *core.Scope) string { return textFor(cx, textSumAttentionTitle) }
+
+// SumAttentionTitle is the package's SumAttentionTitle in the language of msgs.
+func (msgs Messages) SumAttentionTitle() string { return msgs.text(textSumAttentionTitle) }
+
+// SumAttentionNone says "Nothing to flag."
+// in the language the app shows under cx.
+//
+// Shown when no site is graded D or lower and none failed.
+func SumAttentionNone(cx *core.Scope) string { return textFor(cx, textSumAttentionNone) }
+
+// SumAttentionNone is the package's SumAttentionNone in the language of msgs.
+func (msgs Messages) SumAttentionNone() string { return msgs.text(textSumAttentionNone) }
+
+// SumAttentionOpen says "Open details of {site}"
+// in the language the app shows under cx.
+//
+// Names a flagged site's row for assistive technology.
+func SumAttentionOpen(cx *core.Scope, site string) string { return For(cx).SumAttentionOpen(site) }
+
+// SumAttentionOpen is the package's SumAttentionOpen in the language of msgs.
+func (msgs Messages) SumAttentionOpen(site string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumAttentionOpen(site))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumAttentionOpen; f != nil {
+			return f(site)
+		}
+		switch lang {
+		case "", "en":
+			return "Open details of " + msgs.arg(site)
+		case "fr":
+			return "Ouvrir le détail de " + site
+		}
+	}
+}
+
+// SumProblems says "Missing: {names}"
+// in the language the app shows under cx.
+//
+// The main headers a flagged site lacks.
+func SumProblems(cx *core.Scope, names string) string { return For(cx).SumProblems(names) }
+
+// SumProblems is the package's SumProblems in the language of msgs.
+func (msgs Messages) SumProblems(names string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumProblems(names))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumProblems; f != nil {
+			return f(names)
+		}
+		switch lang {
+		case "", "en":
+			return "Missing: " + msgs.arg(names)
+		case "fr":
+			return "Manque : " + names
+		}
+	}
+}
+
+// SumPoints says "{score, number} pts"
+// in the language the app shows under cx.
+//
+// A flagged site's score when it lacks no header.
+func SumPoints(cx *core.Scope, score int) string { return For(cx).SumPoints(score) }
+
+// SumPoints is the package's SumPoints in the language of msgs.
+func (msgs Messages) SumPoints(score int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumPoints(score))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumPoints; f != nil {
+			return f(score)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(i18n.FormatNumber("en", float64(score))) + " pts"
+		case "fr":
+			return i18n.FormatNumber("fr", float64(score)) + " pts"
+		}
+	}
+}
+
+// ExportDone says "Exported to {path}"
+// in the language the app shows under cx.
+//
+// Toast shown once the workbook is saved.
+func ExportDone(cx *core.Scope, path string) string { return For(cx).ExportDone(path) }
+
+// ExportDone is the package's ExportDone in the language of msgs.
+func (msgs Messages) ExportDone(path string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ExportDone(path))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ExportDone; f != nil {
+			return f(path)
+		}
+		switch lang {
+		case "", "en":
+			return "Exported to " + msgs.arg(path)
+		case "fr":
+			return "Exporté vers " + path
+		}
+	}
+}
+
+// ExportError says "Export failed: {reason}"
+// in the language the app shows under cx.
+//
+// Banner shown when the workbook could not be written.
+func ExportError(cx *core.Scope, reason string) string { return For(cx).ExportError(reason) }
+
+// ExportError is the package's ExportError in the language of msgs.
+func (msgs Messages) ExportError(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ExportError(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ExportError; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "en":
+			return "Export failed: " + msgs.arg(reason)
+		case "fr":
+			return "Échec de l'export : " + reason
+		}
+	}
+}
+
+// ToastClose says "Close"
+// in the language the app shows under cx.
+//
+// Names the button that closes a toast.
+func ToastClose(cx *core.Scope) string { return textFor(cx, textToastClose) }
+
+// ToastClose is the package's ToastClose in the language of msgs.
+func (msgs Messages) ToastClose() string { return msgs.text(textToastClose) }

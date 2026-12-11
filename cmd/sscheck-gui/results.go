@@ -99,9 +99,7 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 			core.Text{ContentFunc: func() string { return locales.ResSubtitle(cx) },
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
 		}},
-		// The export is wired by the export task; until then it stays off.
-		ui.Button{TestID: "export-xlsx", Variant: ui.ButtonSecondary, Icon: lucide.Download,
-			TextFunc: func() string { return locales.ResExport(cx) }, Disabled: func() bool { return true }},
+		exportButton(cx, s),
 		ui.Button{TestID: "rescan", Icon: lucide.Play, TextFunc: func() string { return locales.ResRescan(cx) },
 			Disabled: func() bool { return s.Running.Get() || s.Targets.Len() == 0 },
 			OnPress:  func() { s.StartScan(cx) }},

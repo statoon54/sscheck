@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/ui"
 
 	"github.com/statoon54/sscheck/internal/checker"
 	"github.com/statoon54/sscheck/internal/config"
@@ -62,6 +63,11 @@ type State struct {
 	// Row is the Results screen's selected row, -1 for none.
 	Row *core.Signal[int]
 
+	// ExportErr is why the last Excel export failed, or "".
+	ExportErr *core.Signal[string]
+	// Toaster shows the toasts, such as a finished export's.
+	Toaster *ui.Toaster
+
 	// Theme is the theme the selectors show: the saved one, or the one just
 	// pressed while it is being saved.
 	Theme *core.Signal[string]
@@ -74,6 +80,9 @@ type State struct {
 	// cancel ends the running scan's context; NewState has the app's
 	// disposal call it.
 	cancel context.CancelFunc
+
+	// exporting says an Excel export is under way.
+	exporting bool
 
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
@@ -115,6 +124,8 @@ func NewState(cx *core.Scope, d Deps) *State {
 		ScanAt:     core.NewSignal(cx, time.Time{}),
 		Page:       core.NewSignal(cx, pageImport),
 		Row:        core.NewSignal(cx, -1),
+		ExportErr:  core.NewSignal(cx, ""),
+		Toaster:    ui.NewToaster(cx),
 		Theme:      core.NewSignal(cx, config.Default().Theme),
 	}
 	cx.Cleanup(func() {

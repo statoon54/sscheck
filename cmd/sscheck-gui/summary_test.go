@@ -1,0 +1,181 @@
+package main
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/xuri/excelize/v2"
+
+	"github.com/statoon54/sscheck/internal/config"
+	"github.com/statoon54/sscheck/internal/export"
+)
+
+// scanned runs the app over the six servers of the mockup and waits for
+// the scan to end.
+func scanned(t *testing.T) *nsgotest.App {
+	t.Helper()
+	deps := Deps{ConfigPath: tempConfig(t), Scan: reporting(mockupResults()), Now: func() time.Time { return exportTime }}
+	app := nsgotest.Start(t, NewRoot(deps), nsgotest.Size(1100, 720),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en-US"}))
+	runScan(app, sixServers)
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Exists("id:progress") && strings.Contains(app.Find("id:progress").Text, "Done")
+	})
+	return app
+}
+
+// exportTime is the clock of the export tests.
+var exportTime = time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)
+
+func lines(v *nsgotest.View) []string { return strings.Split(textsOf(v), "\n") }
+
+func hasLine(v *nsgotest.View, want string) bool {
+	for _, l := range lines(v) {
+		if l == want {
+			return true
+		}
+	}
+	return false
+}
+
+func TestSummaryKPIs(t *testing.T) {
+	app := scanned(t)
+	app.Press("id:nav-summary")
+	if !hasLine(app.Find("id:kpi-total"), "6") || !hasLine(app.Find("id:kpi-total"), "5 succeeded · 1 error") {
+		t.Errorf("total:\n%s", textsOf(app.Find("id:kpi-total")))
+	}
+	avg := app.Find("id:kpi-average")
+	if !hasLine(avg, "63") || !hasLine(avg, "C+") {
+		t.Errorf("average:\n%s", textsOf(avg))
+	}
+	if !hasLine(app.Find("id:kpi-best"), "github.com") {
+		t.Errorf("best:\n%s", textsOf(app.Find("id:kpi-best")))
+	}
+	if !hasLine(app.Find("id:kpi-priority"), "2") {
+		t.Errorf("priority:\n%s", textsOf(app.Find("id:kpi-priority")))
+	}
+	if app.Exists("id:summary-empty") {
+		t.Error("empty state shown with results")
+	}
+	grades := textsOf(app.Find("id:grades-chart"))
+	for _, want := range []string{"A", "B", "C", "D", "F"} {
+		if !strings.Contains(grades, want) {
+			t.Errorf("grades chart lacks %s:\n%s", want, grades)
+		}
+	}
+	if m := textsOf(app.Find("id:missing-chart")); !strings.Contains(m, "Permissions-Policy") || !strings.Contains(m, "1 / 5") {
+		t.Errorf("missing chart:\n%s", m)
+	}
+}
+
+func TestSummaryEmpty(t *testing.T) {
+	app := startScanApp(t, tempConfig(t), reporting(nil))
+	app.Press("id:nav-summary")
+	app.Find("id:summary-empty")
+	if app.Exists("id:kpi-total") {
+		t.Error("KPIs shown without a scan")
+	}
+}
+
+func TestSummaryAttention(t *testing.T) {
+	app := scanned(t)
+	app.Press("id:nav-summary")
+	list := textsOf(app.Find("id:attention"))
+	a, b, c := strings.Index(list, "legacy.net"), strings.Index(list, "old.example"), strings.Index(list, "down.example")
+	if a < 0 || a > b || b > c {
+		t.Fatalf("attention order wrong:\n%s", list)
+	}
+	if !strings.Contains(list, "dial tcp: no such host") {
+		t.Errorf("error not shown:\n%s", list)
+	}
+	if strings.Contains(list, "github.com") {
+		t.Errorf("a good site is flagged:\n%s", list)
+	}
+	app.Press("id:attention-1")
+	app.Find("id:results-table")
+	if d := textsOf(app.Find("id:detail")); !strings.Contains(d, "old.example") {
+		t.Errorf("detail of the pressed site not shown:\n%s", d)
+	}
+}
+
+func TestExportDisabledWithoutResults(t *testing.T) {
+	app := startScanApp(t, tempConfig(t), reporting(nil))
+	app.Press("id:nav-summary")
+	if !app.Find("id:export-xlsx").Props.Disabled {
+		t.Error("summary export enabled without results")
+	}
+	app.Press("id:nav-results")
+	if !app.Find("id:export-xlsx").Props.Disabled {
+		t.Error("results export enabled without results")
+	}
+}
+
+func TestExportEnabledAfterScan(t *testing.T) {
+	app := scanned(t)
+	if app.Find("id:export-xlsx").Props.Disabled {
+		t.Error("results export disabled after the scan")
+	}
+	app.Press("id:nav-summary")
+	if app.Find("id:export-xlsx").Props.Disabled {
+		t.Error("summary export disabled after the scan")
+	}
+}
+
+func TestExportWritesWorkbook(t *testing.T) {
+	app := scanned(t)
+	dest := filepath.Join(t.TempDir(), "out.xlsx")
+	var name string
+	app.SaveFile = func(r nsgotest.FileSave) string { name = r.Name; return dest }
+	app.Press("id:nav-summary")
+	app.Press("id:export-xlsx")
+	app.WaitFor("id:toasts >> text:Exported to "+dest, 5*time.Second)
+	if want := export.FileName(exportTime); name != want {
+		t.Errorf("suggested name %q, want %q", name, want)
+	}
+	f, err := excelize.OpenFile(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // test
+	if got := len(f.GetSheetList()); got != 4 {
+		t.Errorf("%d sheets, want 4", got)
+	}
+	if app.Exists("id:export-error") {
+		t.Error("error shown after a success")
+	}
+}
+
+func TestExportErrorShown(t *testing.T) {
+	app := scanned(t)
+	dest := filepath.Join(t.TempDir(), "missing-dir", "out.xlsx")
+	app.SaveFile = func(nsgotest.FileSave) string { return dest }
+	app.Press("id:export-xlsx")
+	app.WaitFor("id:export-error", 5*time.Second)
+	if !strings.Contains(textsOf(app.Find("id:export-error")), "Export failed") {
+		t.Errorf("error banner: %q", textsOf(app.Find("id:export-error")))
+	}
+	if app.Exists("text:Exported to " + dest) {
+		t.Error("success message after a failure")
+	}
+}
+
+func TestExportCancelledIsSilent(t *testing.T) {
+	app := scanned(t)
+	app.SaveFile = func(nsgotest.FileSave) string { return "" }
+	app.Press("id:export-xlsx")
+	app.Settle()
+	if app.Exists("id:export-error") {
+		t.Error("error after cancelling")
+	}
+}
+
+func TestWriteExportFailure(t *testing.T) {
+	err := writeExport(filepath.Join(t.TempDir(), "no", "x.xlsx"), mockupResults(), config.Default(), time.Now())
+	if err == nil {
+		t.Fatal("no error writing into a missing directory")
+	}
+}

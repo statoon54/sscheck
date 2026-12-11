@@ -3,20 +3,7 @@ package main
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
-
-	"github.com/statoon54/sscheck/cmd/sscheck-gui/locales"
 )
-
-// The screens still placeholders, showing their title until their own
-// tasks fill them (the Import screen is in import.go).
-
-// SummaryScreen sums up the last scan.
-type SummaryScreen struct{ S *State }
-
-// Render shows the screen.
-func (SummaryScreen) Render(cx *core.Scope) core.Node {
-	return screenFrame(cx, func() string { return locales.NavSummary(cx) })
-}
 
 // screenFrame is a screen's page: its title (test ID page-title) above
 // children, filling the content.

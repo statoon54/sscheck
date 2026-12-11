@@ -254,3 +254,75 @@ resRedirHTTPS:
 resRedirNoHTTPS:
   message: "Does not end on HTTPS"
   description: "The redirection does not end on HTTPS."
+sumSubtitle:
+  message: "Overview of the scanned servers · last scan on {date}"
+  description: "Subtitle of the Summary screen: when the last scan started."
+sumSubtitleNone:
+  message: "Overview of the scanned servers"
+  description: "Subtitle of the Summary screen before any scan."
+sumDetail:
+  message: "Site details"
+  description: "Button that opens the Results screen."
+sumEmpty:
+  message: "No scan yet — import servers"
+  description: "Shown on the Summary screen before any scan."
+sumRunning:
+  message: "Scan in progress…"
+  description: "Shown on the Summary screen while the first results are awaited."
+sumKpiTotal:
+  message: "Servers scanned"
+  description: "Label of the tile counting the servers."
+sumKpiTotalSub:
+  message: "{ok, number} succeeded · {errors, plural, one {# error} other {# errors}}"
+  description: "Under the server count: how many succeeded and how many failed."
+sumKpiAverage:
+  message: "Average score"
+  description: "Label of the tile showing the average score."
+sumKpiBest:
+  message: "Best site"
+  description: "Label of the tile naming the best site."
+sumKpiBestSub:
+  message: "{score, number} pts · {grade}"
+  description: "Under the best site: its score and grade."
+sumKpiPriority:
+  message: "To handle first"
+  description: "Label of the tile counting the sites graded D or lower."
+sumKpiPrioritySub:
+  message: "{count, plural, one {site graded D or lower} other {sites graded D or lower}}"
+  description: "Under the priority count."
+sumGradesTitle:
+  message: "Grade distribution"
+  description: "Title of the panel charting the grades."
+sumGradeTip:
+  message: "{grade} · {count, plural, one {# site} other {# sites}}"
+  description: "Tooltip and label of a grade's bar."
+sumMissingTitle:
+  message: "Most frequent missing headers"
+  description: "Title of the panel charting the missing headers."
+sumMissingCount:
+  message: "{sites, number} / {total, number}"
+  description: "Sites missing a header out of the sites reached."
+sumAttentionTitle:
+  message: "Points of attention"
+  description: "Title of the list of sites to look at."
+sumAttentionNone:
+  message: "Nothing to flag."
+  description: "Shown when no site is graded D or lower and none failed."
+sumAttentionOpen:
+  message: "Open details of {site}"
+  description: "Names a flagged site's row for assistive technology."
+sumProblems:
+  message: "Missing: {names}"
+  description: "The main headers a flagged site lacks."
+sumPoints:
+  message: "{score, number} pts"
+  description: "A flagged site's score when it lacks no header."
+exportDone:
+  message: "Exported to {path}"
+  description: "Toast shown once the workbook is saved."
+exportError:
+  message: "Export failed: {reason}"
+  description: "Banner shown when the workbook could not be written."
+toastClose:
+  message: "Close"
+  description: "Names the button that closes a toast."

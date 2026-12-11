@@ -36,7 +36,7 @@ func NewRoot(d Deps) func(*core.Scope) core.Node {
 			Content: []core.Node{core.View{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
 				problems(cx, s),
 				core.Dynamic(func(cx *core.Scope) core.Node { return screenFor(s, s.Page.Get()) }),
-			}}},
+			}}, ui.Toasts{Toaster: s.Toaster, CloseLabel: locales.ToastClose(cx), TestID: "toasts"}},
 		}
 	}
 }
@@ -115,6 +115,7 @@ func sidebarFooter(cx *core.Scope, s *State, theme *core.Signal[string], setThem
 // problems shows why the config could not be read or the theme saved.
 func problems(cx *core.Scope, s *State) core.Node {
 	return core.View{Children: []core.Node{
+		exportErrorBanner(cx, s),
 		core.Show{When: func() bool { return s.LoadErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 			return banner(cx, "config-error", func() string { return locales.ConfigLoadError(cx, s.Deps.ConfigPath, s.LoadErr.Get()) })
 		}},
