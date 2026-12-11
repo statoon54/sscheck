@@ -15,9 +15,10 @@ import (
 	"github.com/statoon54/sscheck/internal/export"
 )
 
-// canExport says whether there is a finished scan to export.
+// canExport says whether there is a finished scan to export and no
+// export under way.
 func (s *State) canExport() bool {
-	return !s.Running.Get() && len(s.Results.Get()) > 0
+	return !s.Running.Get() && !s.exporting.Get() && len(s.Results.Get()) > 0
 }
 
 // writeExport writes the workbook of results to the file at path, which it
@@ -50,7 +51,7 @@ func removeQuietly(path string) { _ = os.Remove(path) } //nolint:errcheck // bes
 // and failure a banner; cancelling says nothing. It does nothing without a
 // finished scan or while an export is under way.
 func (s *State) ExportXLSX(*core.Scope) {
-	if s.Running.GetUntracked() || s.exporting {
+	if s.Running.GetUntracked() || s.exporting.GetUntracked() {
 		return
 	}
 	results := s.Results.GetUntracked()
@@ -59,14 +60,14 @@ func (s *State) ExportXLSX(*core.Scope) {
 	}
 	// The configuration the scan used, the scan's time in the workbook and
 	// now in the suggested name.
-	cfg, at, name := s.Latest(), s.ScanAt.GetUntracked(), export.FileName(s.Deps.Now())
+	cfg, at, name := s.scanCfg, s.ScanAt.GetUntracked(), export.FileName(s.Deps.Now())
 	cx := s.root
-	s.exporting = true
+	s.exporting.Set(true)
 	s.ExportErr.Set("")
 
 	fail := func(err error) {
 		s.ExportErr.Set(err.Error())
-		s.exporting = false
+		s.exporting.Set(false)
 	}
 	go func() {
 		tmp, err := os.CreateTemp("", "sscheck-*.xlsx")
@@ -90,10 +91,10 @@ func (s *State) ExportXLSX(*core.Scope) {
 				case err != nil:
 					fail(err)
 				case saved:
-					s.exporting = false
+					s.exporting.Set(false)
 					s.Toaster.Show(ui.ToastContent{Type: ui.ToastSuccess, Title: locales.ExportDone(cx, path)})
 				default:
-					s.exporting = false
+					s.exporting.Set(false)
 				}
 			})
 		})

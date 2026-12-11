@@ -90,7 +90,7 @@ func writeSummary(f *excelize.File, rs []*checker.Result, cfg *config.Config, at
 	s := report.Summarize(rs)
 	rows := [][]any{
 		{"Date de l'analyse", at.Format("2006-01-02 15:04")},
-		{"Méthode", cfg.Method},
+		{"Méthode", strings.ToUpper(cfg.Method)},
 		{"Workers", cfg.Workers},
 		{"Timeout (s)", cfg.Timeout},
 		{"Serveurs analysés", s.Total},

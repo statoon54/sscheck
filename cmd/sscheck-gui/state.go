@@ -61,6 +61,9 @@ type State struct {
 	Failed  *core.Signal[int]
 	// ScanAt is when the last scan started.
 	ScanAt *core.Signal[time.Time]
+	// scanCfg is the configuration the last scan used, which its export
+	// reports.
+	scanCfg config.Config
 
 	// Page is the screen shown: import, config, results or summary.
 	Page *core.Signal[string]
@@ -90,8 +93,9 @@ type State struct {
 	// disposal call it.
 	cancel context.CancelFunc
 
-	// exporting says an Excel export is under way.
-	exporting bool
+	// exporting says an Excel export is under way, during which the
+	// export buttons are disabled.
+	exporting *core.Signal[bool]
 
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
@@ -145,6 +149,7 @@ func NewState(cx *core.Scope, d Deps) *State {
 		Row:        core.NewSignal(cx, -1),
 		ImportErr:  core.NewSignal(cx, ""),
 		ExportErr:  core.NewSignal(cx, ""),
+		exporting:  core.NewSignal(cx, false),
 		Toaster:    ui.NewToaster(cx),
 		Theme:      core.NewSignal(cx, config.Default().Theme),
 	}

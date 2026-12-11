@@ -23,9 +23,11 @@ func (s *State) StartScan(*core.Scope) {
 		return
 	}
 	// The saved or about-to-be-saved configuration, never the form's edits.
-	opts := s.Latest().Options()
+	s.scanCfg = s.Latest()
+	opts := s.scanCfg.Options()
 	cx := s.root
 
+	s.ExportErr.Set("") // about the results this scan replaces
 	s.Results.Set(nil)
 	s.Row.Set(-1)
 	s.Done.Set(0)

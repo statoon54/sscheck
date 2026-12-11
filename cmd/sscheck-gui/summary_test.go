@@ -179,3 +179,89 @@ func TestWriteExportFailure(t *testing.T) {
 		t.Fatal("no error writing into a missing directory")
 	}
 }
+
+// summaryValues reads the Summary sheet of the workbook at path as label →
+// value.
+func summaryValues(t *testing.T, path string) map[string]string {
+	t.Helper()
+	f, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // test
+	rows, err := f.GetRows(export.SheetSummary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, r := range rows {
+		if len(r) >= 2 {
+			out[r[0]] = r[1]
+		}
+	}
+	return out
+}
+
+// TestExportUsesScanConfig saves other options after the scan: the
+// workbook still reports those the scan used.
+func TestExportUsesScanConfig(t *testing.T) {
+	path := tempConfig(t)
+	writeConfig(t, path, "workers: 42\nmethod: GET\n")
+	load, read := trackedLoad()
+	deps := Deps{ConfigPath: path, Scan: reporting(mockupResults()), Now: func() time.Time { return exportTime }, Load: load}
+	app := startWith(t, deps)
+	app.WaitUntil(5*time.Second, read.Load)
+	app.Settle()
+	runScan(app, sixServers)
+	app.WaitUntil(5*time.Second, func() bool { return strings.Contains(app.Find("id:progress").Text, "Done") })
+	app.Press("id:nav-config")
+	setNumber(app, "cfg-workers", "7")
+	app.Press("id:cfg-method")
+	app.Press("role:option POST")
+	app.Press("id:cfg-save")
+	app.WaitFor("text:Configuration saved", 5*time.Second)
+
+	dest := filepath.Join(t.TempDir(), "out.xlsx")
+	app.SaveFile = func(nsgotest.FileSave) string { return dest }
+	app.Press("id:nav-summary")
+	app.Press("id:export-xlsx")
+	app.WaitFor("id:toasts >> text:Exported to "+dest, 5*time.Second)
+	v := summaryValues(t, dest)
+	if v["Workers"] != "42" || v["Méthode"] != "GET" {
+		t.Errorf("workbook reports workers %q, method %q; want the scan's 42/GET", v["Workers"], v["Méthode"])
+	}
+}
+
+// TestExportDisabledWhileExporting presses Export and looks at the button
+// while the save dialog is open.
+func TestExportDisabledWhileExporting(t *testing.T) {
+	app := scanned(t)
+	var disabled bool
+	app.SaveFile = func(nsgotest.FileSave) string {
+		disabled = app.Find("id:export-xlsx").Props.Disabled
+		return ""
+	}
+	app.Press("id:export-xlsx")
+	app.WaitUntil(5*time.Second, func() bool { return len(app.Saves) == 1 })
+	if !disabled {
+		t.Error("export enabled while an export is under way")
+	}
+	app.Settle()
+	if app.Find("id:export-xlsx").Props.Disabled {
+		t.Error("export still disabled after the export ended")
+	}
+}
+
+// TestRescanClearsExportError fails an export, then scans again: the old
+// error goes.
+func TestRescanClearsExportError(t *testing.T) {
+	app := scanned(t)
+	app.SaveFile = func(nsgotest.FileSave) string { return filepath.Join(t.TempDir(), "missing-dir", "out.xlsx") }
+	app.Press("id:export-xlsx")
+	app.WaitFor("id:export-error", 5*time.Second)
+	app.Press("id:rescan")
+	app.Settle()
+	if app.Exists("id:export-error") {
+		t.Error("the last export's error stays after a new scan")
+	}
+}

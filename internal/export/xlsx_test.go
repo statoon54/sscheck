@@ -151,3 +151,24 @@ func cell(t *testing.T, f *excelize.File, sheet, ref string) string {
 	}
 	return v
 }
+
+func TestWriteXLSXSummaryMethodUpperCase(t *testing.T) {
+	cfg := config.Default()
+	cfg.Method = "get"
+	var buf bytes.Buffer
+	if err := WriteXLSX(&buf, sample(), cfg, at); err != nil {
+		t.Fatal(err)
+	}
+	f, err := excelize.OpenReader(&buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close() //nolint:errcheck // test
+	var all []string
+	for _, row := range rows(t, f, SheetSummary) {
+		all = append(all, row...)
+	}
+	if !slices.Contains(all, "GET") || slices.Contains(all, "get") {
+		t.Errorf("summary method not upper-cased: %v", all)
+	}
+}
