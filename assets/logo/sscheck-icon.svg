@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="sscheck">
+  <defs>
+    <clipPath id="frame"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="512" height="512" fill="#1F4FBF"/>
+    <circle cx="256" cy="330" r="236" fill="#2B5ED2"/>
+    <!-- ears -->
+    <circle cx="110" cy="270" r="30" fill="#79D4EC" stroke="#0E1D40" stroke-width="10"/>
+    <circle cx="402" cy="270" r="30" fill="#79D4EC" stroke="#0E1D40" stroke-width="10"/>
+    <!-- head and body -->
+    <path d="M104 316 C104 214 168 182 256 182 C344 182 408 214 408 316 L408 560 L104 560 Z" fill="#79D4EC" stroke="#0E1D40" stroke-width="10"/>
+    <!-- eyes -->
+    <circle cx="194" cy="318" r="50" fill="#FFFFFF" stroke="#0E1D40" stroke-width="8"/>
+    <circle cx="318" cy="318" r="50" fill="#FFFFFF" stroke="#0E1D40" stroke-width="8"/>
+    <circle cx="208" cy="326" r="20" fill="#0E1D40"/>
+    <circle cx="304" cy="326" r="20" fill="#0E1D40"/>
+    <circle cx="214" cy="319" r="6" fill="#FFFFFF"/>
+    <circle cx="310" cy="319" r="6" fill="#FFFFFF"/>
+    <!-- teeth, then muzzle and nose -->
+    <path d="M240 400 h32 v26 a5 5 0 0 1 -5 5 h-22 a5 5 0 0 1 -5 -5 Z" fill="#FFFFFF" stroke="#0E1D40" stroke-width="5"/>
+    <path d="M256 404 v26" stroke="#0E1D40" stroke-width="4"/>
+    <ellipse cx="256" cy="392" rx="44" ry="28" fill="#F1D3B0" stroke="#0E1D40" stroke-width="6"/>
+    <ellipse cx="256" cy="376" rx="18" ry="12" fill="#0E1D40"/>
+    <!-- police shirt and collar -->
+    <path d="M70 470 Q256 438 442 470 L442 520 L70 520 Z" fill="#152A5C"/>
+    <path d="M212 452 L256 494 L300 452" fill="none" stroke="#0B1630" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M330 470 l10 18 l20 2 l-15 13 l4 20 l-19 -10 l-19 10 l4 -20 l-15 -13 l20 -2 Z" fill="#F2C14E"/>
+    <!-- police cap -->
+    <path d="M118 246 C108 156 178 100 256 96 C334 100 404 156 394 246 Z" fill="#152A5C" stroke="#0E1D40" stroke-width="8" stroke-linejoin="round"/>
+    <rect x="114" y="214" width="284" height="40" rx="8" fill="#0B1630"/>
+    <path d="M114 248 Q256 300 398 248 L390 272 Q256 326 122 272 Z" fill="#0B1630"/>
+    <!-- badge: S woven with a check -->
+    <path d="M256 106 L302 121 V157 C302 182 283 199 256 208 C229 199 210 182 210 157 V121 Z" fill="#F2C14E" stroke="#0E1D40" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M278 134 C270 124 238 122 236 140 C234 156 276 154 276 172 C276 190 244 192 234 180" fill="none" stroke="#0E1D40" stroke-width="10" stroke-linecap="round"/>
+    <path d="M226 164 L246 184 L290 130" fill="none" stroke="#F2C14E" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M226 164 L246 184 L290 130" fill="none" stroke="#1F4FBF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M236 140 C234 156 276 154 276 172" fill="none" stroke="#F2C14E" stroke-width="18" stroke-linecap="butt"/>
+    <path d="M236 140 C234 156 276 154 276 172" fill="none" stroke="#0E1D40" stroke-width="10" stroke-linecap="round"/>
+  </g>
+</svg>
