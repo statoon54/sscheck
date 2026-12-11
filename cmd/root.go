@@ -90,7 +90,8 @@ func checkMySecurityHeaders(cmd *cobra.Command, args []string) {
 
 	cfg, err := resolveConfig(cmd)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error in %v\n", err)
+		path, _ := configFilePath() //nolint:errcheck // path only decorates the message
+		fmt.Fprintf(os.Stderr, "Error in config %s: %v\n", path, err)
 		os.Exit(1)
 	}
 
@@ -151,17 +152,18 @@ func registerFlags(cmd *cobra.Command) {
 
 // resolveConfig loads the config file, then lets explicitly set flags override it.
 func resolveConfig(cmd *cobra.Command) (config.Config, error) {
-	path := configPath
-	if path == "" {
-		p, err := config.Path()
-		if err != nil {
-			return config.Config{}, fmt.Errorf("config path: %w", err)
-		}
-		path = p
+	path, err := configFilePath()
+	if err != nil {
+		return config.Config{}, err
 	}
 	cfg, err := config.Load(path)
 	if err != nil {
-		return config.Config{}, fmt.Errorf("config %s: %w", path, err)
+		return config.Config{}, fmt.Errorf("load config: %w", err)
+	}
+	// Only the file content is validated; flag values keep their historical,
+	// unvalidated behaviour.
+	if err := cfg.Validate(); err != nil {
+		return config.Config{}, fmt.Errorf("validate config: %w", err)
 	}
 
 	f := cmd.Flags()
@@ -214,10 +216,19 @@ func resolveConfig(cmd *cobra.Command) (config.Config, error) {
 		cfg.NoSummary = noSummary
 	}
 
-	if err := cfg.Validate(); err != nil {
-		return config.Config{}, fmt.Errorf("config %s: %w", path, err)
-	}
 	return cfg, nil
+}
+
+// configFilePath returns the --config value or the default config location.
+func configFilePath() (string, error) {
+	if configPath != "" {
+		return configPath, nil
+	}
+	p, err := config.Path()
+	if err != nil {
+		return "", fmt.Errorf("locate config: %w", err)
+	}
+	return p, nil
 }
 
 // Load targets from a file, one per line

@@ -264,3 +264,35 @@ func TestResolveConfigFollowFalseFromFile(t *testing.T) {
 		t.Error("FollowRedirects = true, want false")
 	}
 }
+
+func TestResolveConfigFlagsNotValidated(t *testing.T) {
+	cfg, err := resolveWith(t, "", "-m", "OPTIONS", "-w", "0", "--port", "abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Method != "OPTIONS" || cfg.Workers != 0 || cfg.Port != "abc" {
+		t.Errorf("flags not passed through: %+v", cfg)
+	}
+}
+
+func TestResolveConfigInvalidFileFlagDoesNotRescue(t *testing.T) {
+	if _, err := resolveWith(t, "workers: 0\n", "-w", "5"); err == nil {
+		t.Error("want error for invalid file")
+	}
+}
+
+func TestResolveConfigFileHeadersKept(t *testing.T) {
+	cfg, err := resolveWith(t, "headers:\n  X-A: \"1\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg.Headers, map[string]string{"X-A": "1"}) {
+		t.Errorf("got %v", cfg.Headers)
+	}
+}
+
+func TestResolveConfigBrokenYAML(t *testing.T) {
+	if _, err := resolveWith(t, "workers: [\n"); err == nil {
+		t.Error("want error for broken YAML")
+	}
+}
