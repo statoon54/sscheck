@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -299,6 +300,65 @@ func TestResolveConfigFileHeadersKept(t *testing.T) {
 func TestResolveConfigBrokenYAML(t *testing.T) {
 	if _, err := resolveWith(t, "workers: [\n"); err == nil {
 		t.Error("want error for broken YAML")
+	}
+}
+
+// noConfigDir leaves the user config dir unknown, as without HOME.
+func noConfigDir(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS == "windows" || runtime.GOOS == "plan9" {
+		t.Skip("the user config dir does not come from HOME here")
+	}
+	t.Setenv("HOME", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	if _, err := config.Path(); err == nil {
+		t.Skip("the user config dir is still known")
+	}
+}
+
+func TestResolveConfigNoConfigDirUsesDefaults(t *testing.T) {
+	noConfigDir(t)
+	cmd := &cobra.Command{Use: "x"}
+	registerFlags(cmd)
+	if err := cmd.ParseFlags([]string{"-w", "5"}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := resolveConfig(cmd)
+	if err != nil {
+		t.Fatalf("without a config dir: %v, want the defaults", err)
+	}
+	want := config.Default()
+	want.Workers = 5
+	if !reflect.DeepEqual(cfg, want) {
+		t.Errorf("got %+v, want %+v", cfg, want)
+	}
+}
+
+func TestResolveConfigExplicitPathWithoutConfigDir(t *testing.T) {
+	noConfigDir(t)
+	if _, err := resolveWith(t, "workers: 0\n"); err == nil {
+		t.Error("the --config file was not read")
+	}
+}
+
+func TestResolveConfigErrorNamesPathOnce(t *testing.T) {
+	for _, body := range []string{"workers: 0\n", "workers: [\n"} {
+		path := filepath.Join(t.TempDir(), "config.yaml")
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := &cobra.Command{Use: "x"}
+		registerFlags(cmd)
+		if err := cmd.ParseFlags([]string{"--config", path}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := resolveConfig(cmd)
+		if err == nil {
+			t.Fatalf("%q: no error", body)
+		}
+		if n := strings.Count(err.Error(), path); n != 1 {
+			t.Errorf("%q: error %q names the path %d times, want once", body, err, n)
+		}
 	}
 }
 

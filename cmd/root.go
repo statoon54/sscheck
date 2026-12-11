@@ -94,8 +94,7 @@ func checkMySecurityHeaders(cmd *cobra.Command, args []string) {
 
 	cfg, err := resolveConfig(cmd)
 	if err != nil {
-		path, _ := configFilePath() //nolint:errcheck // path only decorates the message
-		fmt.Fprintf(os.Stderr, "Error in config %s: %v\n", path, err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 
@@ -166,20 +165,23 @@ func registerFlags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&xlsxPath, "xlsx", "", "Write the results to an Excel (.xlsx) file")
 }
 
-// resolveConfig loads the config file, then lets explicitly set flags override it.
+// resolveConfig loads the config file, then lets explicitly set flags
+// override it. Without --config and without a user config dir (no HOME),
+// there is no file to read: the defaults apply, as before config files.
+// Its errors name the file once.
 func resolveConfig(cmd *cobra.Command) (config.Config, error) {
-	path, err := configFilePath()
-	if err != nil {
-		return config.Config{}, err
-	}
-	cfg, err := config.Load(path)
-	if err != nil {
-		return config.Config{}, fmt.Errorf("load config: %w", err)
-	}
-	// Only the file content is validated; flag values keep their historical,
-	// unvalidated behaviour.
-	if err := cfg.Validate(); err != nil {
-		return config.Config{}, fmt.Errorf("validate config: %w", err)
+	cfg := config.Default()
+	if path, ok := configFilePath(); ok {
+		loaded, err := config.Load(path) // its errors name the file
+		if err != nil {
+			return config.Config{}, fmt.Errorf("load config: %w", err)
+		}
+		// Only the file content is validated; flag values keep their
+		// historical, unvalidated behaviour.
+		if err := loaded.Validate(); err != nil {
+			return config.Config{}, fmt.Errorf("config %s: %w", path, err)
+		}
+		cfg = loaded
 	}
 
 	f := cmd.Flags()
@@ -235,16 +237,17 @@ func resolveConfig(cmd *cobra.Command) (config.Config, error) {
 	return cfg, nil
 }
 
-// configFilePath returns the --config value or the default config location.
-func configFilePath() (string, error) {
+// configFilePath returns the --config value or the default config
+// location, and false when neither is known.
+func configFilePath() (string, bool) {
 	if configPath != "" {
-		return configPath, nil
+		return configPath, true
 	}
 	p, err := config.Path()
 	if err != nil {
-		return "", fmt.Errorf("locate config: %w", err)
+		return "", false
 	}
-	return p, nil
+	return p, true
 }
 
 // Load targets from a file, one per line
