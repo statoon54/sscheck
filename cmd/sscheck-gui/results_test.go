@@ -285,3 +285,72 @@ func TestRealScanAgainstLocalServer(t *testing.T) {
 		t.Errorf("HSTS not among the present headers:\n%s", d)
 	}
 }
+
+// TestProgressBarFillsWhenDone checks the bar's value, a percentage: full
+// once the scan is done.
+func TestProgressBarFillsWhenDone(t *testing.T) {
+	app := startScanApp(t, tempConfig(t), reporting(mockupResults()))
+	runScan(app, sixServers)
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Exists("id:progress") && strings.Contains(app.Find("id:progress").Text, "Done — 6 / 6")
+	})
+	if got := app.Find("id:progress-bar").Props.Value.Now; got != 100 {
+		t.Errorf("progress bar = %v, want 100 when done", got)
+	}
+}
+
+// right is the right edge of v in the window.
+func right(v *nsgotest.View) float32 {
+	b := v.WindowFrame()
+	return float32(b.Origin.X + b.Size.Width)
+}
+
+// TestResultsTableFits checks that every column shows in the table, that
+// titles and cells align alike, and that the failed site's error is cut to
+// its cell, whole in its tooltip.
+func TestResultsTableFits(t *testing.T) {
+	app := startScanApp(t, tempConfig(t), reporting(mockupResults()))
+	runScan(app, sixServers)
+	app.WaitFor("id:row-5", 5*time.Second)
+	app.Settle()
+	table := app.Find("id:results-table")
+	edge := right(table)
+
+	missing := app.Find("id:results-table >> text:Missing")
+	if r := right(missing); r > edge {
+		t.Errorf("the Missing title ends at %v, past the table's edge %v", r, edge)
+	}
+	score := app.Find("id:results-table >> text:Score")
+	// Row 0, mozilla.org: score 85, no header missing.
+	if d := right(app.Find("id:cell-0-score")) - right(score); d < -1 || d > 1 {
+		t.Errorf("score cell and title end %v apart, want aligned", d)
+	}
+	if d := right(app.Find("id:cell-0-missing")) - right(missing); d < -1 || d > 1 {
+		t.Errorf("missing cell and title end %v apart, want aligned", d)
+	}
+
+	// Row 5, down.example: the error in its own Missing cell.
+	errCell := app.Find("id:cell-5-missing")
+	if errCell.Text != "dial tcp: no such host" {
+		t.Errorf("row 5's Missing cell = %q, want the error", errCell.Text)
+	}
+	if r := right(errCell); r > edge {
+		t.Errorf("the error ends at %v, past the table's edge %v", r, edge)
+	}
+	if errCell.MaxLines != 1 {
+		t.Errorf("error cell MaxLines = %d, want 1 (cut with an ellipsis)", errCell.MaxLines)
+	}
+	cell := errCell.Parent
+	for cell != nil && cell.Props.Role != core.RoleCell {
+		cell = cell.Parent
+	}
+	if cell == nil {
+		t.Fatal("the error is not in a cell")
+	}
+	if l, r := errCell.WindowFrame().Origin.X, cell.WindowFrame().Origin.X; l < r {
+		t.Errorf("the error starts at %v, before its cell at %v", l, r)
+	}
+	if cell.Props.Description != "dial tcp: no such host" {
+		t.Errorf("error cell tooltip = %q, want the whole error", cell.Props.Description)
+	}
+}

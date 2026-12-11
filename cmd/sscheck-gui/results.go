@@ -18,6 +18,17 @@ import (
 // detailWidth is the detail panel's width.
 const detailWidth = 330
 
+// Widths of the results table's columns. The Missing column, the last,
+// takes the room the others leave, at least minMissingWidth, so that every
+// column shows in the table without scrolling sideways.
+const (
+	siteWidth       = 150
+	statusWidth     = 64
+	scoreWidth      = 60
+	gradeWidth      = 64
+	minMissingWidth = 90
+)
+
 // Keys of the results table's columns.
 const (
 	colSite    = "site"
@@ -124,8 +135,9 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 			}},
 			ui.Progress{TestID: "progress-bar", LabelFunc: func() string { return locales.ResProgressLabel(cx) },
 				Value: func() float32 {
+					// A percentage, as ui.Progress takes it.
 					if t := s.Total.Get(); t > 0 {
-						return float32(s.Done.Get()) / float32(t)
+						return 100 * float32(s.Done.Get()) / float32(t)
 					}
 					return 0
 				}},
@@ -189,27 +201,57 @@ func average(cx *core.Scope, s *State) core.Node {
 
 // resultsTable is the table of results, one row per site.
 func resultsTable(cx *core.Scope, s *State) core.Node {
+	width := core.NewSignal[core.Points](cx, 0)
 	return datatable.DataTable{
 		TestID:         "results-table",
 		LabelFunc:      func() string { return locales.ResTableLabel(cx) },
 		Style:          core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
+		OnLayout:       func(b core.Bounds) { width.Set(b.Size.Width) },
 		RowCount:       func() int { return len(s.Results.Get()) },
 		Text:           func(row, col int) string { return cellText(cx, resultAt(s, row), resultKeys[col]) },
 		NoColumnSelect: true,
-		Columns: func() []datatable.Column {
-			return []datatable.Column{
-				{Key: colSite, Title: locales.ResColSite(cx), Width: 170},
-				{Key: colStatus, Title: locales.ResColStatus(cx), Width: 80},
-				{Key: colScore, Title: locales.ResColScore(cx), Width: 70, Align: datatable.AlignEndColumn},
-				{Key: colGrade, Title: locales.ResColGrade(cx), Width: 76, Align: datatable.AlignCenterColumn},
-				{Key: colMissing, Title: locales.ResColMissing(cx), Width: 170, Align: datatable.AlignEndColumn},
+		// The widths follow the table's so that every column shows; a
+		// resize handle would also shift the titles off their cells.
+		NoResizeColumns: true,
+		Columns:         func() []datatable.Column { return resultColumns(cx, width.Get()) },
+		// The error is cut to its cell; the tooltip and the detail panel
+		// show it whole.
+		CellTooltip: func(row, col int) string {
+			if r := resultAt(s, row); r != nil && resultKeys[col] == colMissing {
+				return r.Error
 			}
+			return ""
 		},
 		Selection:         func() datatable.Selection { return datatable.Selection{Row: s.Row.Get(), Column: -1} },
 		OnSelectionChange: func(sel datatable.Selection) { s.Row.Set(sel.Row) },
 		StylesFunc:        ui.Themed(cx, func() datatable.Styles { return tableStyles(cx) }),
 		RenderCell:        func(cx *core.Scope, cell func() datatable.Cell) core.Node { return renderCell(cx, s, cell) },
 	}
+}
+
+// resultColumns are the table's columns in a table width wide, the last
+// taking the room the others leave.
+func resultColumns(cx *core.Scope, width core.Points) []datatable.Column {
+	missing := max(core.Points(minMissingWidth), width-(siteWidth+statusWidth+scoreWidth+gradeWidth))
+	return []datatable.Column{
+		{Key: colSite, Title: locales.ResColSite(cx), Width: siteWidth, Align: columnAlign(colSite)},
+		{Key: colStatus, Title: locales.ResColStatus(cx), Width: statusWidth, Align: columnAlign(colStatus)},
+		{Key: colScore, Title: locales.ResColScore(cx), Width: scoreWidth, Align: columnAlign(colScore)},
+		{Key: colGrade, Title: locales.ResColGrade(cx), Width: gradeWidth, Align: columnAlign(colGrade)},
+		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missing, Align: columnAlign(colMissing)},
+	}
+}
+
+// columnAlign is where the column key puts its title and its cells: the
+// numbers at the end, the grade in the middle, the rest at the start.
+func columnAlign(key string) datatable.Align {
+	switch key {
+	case colScore, colMissing:
+		return datatable.AlignEndColumn
+	case colGrade:
+		return datatable.AlignCenterColumn
+	}
+	return datatable.AlignStartColumn
 }
 
 // resultKeys are the columns' keys in order, for Text.
@@ -225,11 +267,15 @@ func tableStyles(cx *core.Scope) datatable.Styles {
 		RowSelected: core.Style{Background: themeColor(cx, "sel")},
 		Cell:        core.Style{Padding: core.Symmetric(0, 8)},
 		FixedEdge:   core.Style{Background: colors.Border},
+		CellTooltip: ui.TypeCaption.Merge(core.Style{Padding: core.Symmetric(4, 8), CornerRadius: 4, MaxWidth: core.Pt(320),
+			Background: colors.Text, Color: colors.Background}),
 	}
 }
 
 // renderCell draws a cell: the site in monospace, the grade as a chip, the
-// rest as text; the selected row's text takes the selection's color.
+// rest as text, placed as the column's title; the selected row's text
+// takes the selection's color. A text too long for its cell, such as an
+// error, is cut with an ellipsis.
 func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -242,25 +288,46 @@ func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node 
 			}
 			return colors.Text()
 		}
-		switch c.Key {
-		case colSite:
-			return core.Text{TestID: fmt.Sprintf("row-%d", c.Row), Content: text, MaxLines: 1,
-				StyleFunc: func() core.Style {
-					return ui.TypeBody.Merge(core.Style{Color: color(), FontFamily: core.FontMonospace})
-				}}
-		case colGrade:
-			if r == nil || r.Error != "" {
-				return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}
+		var content core.Node
+		switch {
+		case c.Key == colGrade && r != nil && r.Error == "":
+			content = chip(cx, text, r.Grade)
+		case c.Key == colGrade:
+			content = cellLabel(c, text, colors.Muted, nil)
+		case c.Key == colSite:
+			content = cellLabel(c, text, color, &core.Style{FontFamily: core.FontMonospace})
+		default:
+			if c.Key == colMissing && r != nil && r.Error != "" && !c.Selected {
+				// The error stands where the count would.
+				color = func() core.Color { return themeColor(cx, "err") }
 			}
-			return chip(cx, text, r.Grade)
+			content = cellLabel(c, text, color, nil)
 		}
-		if c.Key == colMissing && r != nil && r.Error != "" && !c.Selected {
-			// The error stands where the count would.
-			color = func() core.Color { return themeColor(cx, "err") }
+		var justify core.Justify
+		switch columnAlign(c.Key) {
+		case datatable.AlignEndColumn:
+			justify = core.JustifyEnd
+		case datatable.AlignCenterColumn:
+			justify = core.JustifyCenter
 		}
-		return core.Text{Content: text, MaxLines: 1,
-			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}
+		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: justify,
+			FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{content}}
 	})
+}
+
+// cellLabel is a cell's one line of text, which shrinks to its cell and
+// ends with an ellipsis when cut.
+func cellLabel(c datatable.Cell, text string, color func() core.Color, extra *core.Style) core.Node {
+	st := core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+	if extra != nil {
+		st = st.Merge(*extra)
+	}
+	id := fmt.Sprintf("cell-%d-%s", c.Row, c.Key)
+	if c.Key == colSite {
+		id = fmt.Sprintf("row-%d", c.Row) // the row's handle
+	}
+	return core.Text{TestID: id, Content: text, MaxLines: 1,
+		StyleFunc: func() core.Style { return ui.TypeBody.Merge(st).Merge(core.Style{Color: color()}) }}
 }
 
 // chip is the grade's colored label.
