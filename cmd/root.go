@@ -3,11 +3,13 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"sync/atomic"
 
 	"github.com/statoon54/sscheck/internal/checker"
+	"github.com/statoon54/sscheck/internal/config"
 	targetlist "github.com/statoon54/sscheck/internal/targets"
 	"github.com/statoon54/sscheck/internal/ui"
 	"github.com/statoon54/sscheck/internal/version"
@@ -40,6 +42,7 @@ var (
 	interactive     bool
 	workers         int
 	noSummary       bool
+	configPath      string
 )
 
 var rootCmd = &cobra.Command{
@@ -85,31 +88,21 @@ func checkMySecurityHeaders(cmd *cobra.Command, args []string) {
 		os.Exit(1)
 	}
 
-	// Build options
-	opts := checker.Options{
-		Port:            port,
-		Cookie:          cookie,
-		CustomHeaders:   parseCustomHeaders(customHeaders),
-		DisableSSL:      disableSSL,
-		Method:          strings.ToUpper(method),
-		JSONOutput:      jsonOutput,
-		ShowInfo:        showInfo,
-		ShowCache:       showCache,
-		ShowDeprecated:  showDeprecated,
-		ShowCookies:     showCookies,
-		ShowCORS:        showCORS,
-		ProxyURL:        proxyURL,
-		Timeout:         timeout,
-		FollowRedirects: followRedirects,
-		Workers:         workers,
+	cfg, err := resolveConfig(cmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error in %v\n", err)
+		os.Exit(1)
 	}
+
+	opts := cfg.Options()
+	opts.JSONOutput = jsonOutput
 
 	if interactive && !jsonOutput {
 		// Interactive mode with bubbletea
 		ui.RunInteractive(targets, &opts)
 	} else {
 		// CLI mode
-		runCLI(targets, &opts)
+		runCLI(targets, &opts, cfg.NoSummary)
 	}
 }
 
@@ -122,32 +115,109 @@ func Execute() {
 }
 
 func init() {
-	rootCmd.Flags().StringVarP(&port, "port", "p", "", "Set a custom port to connect to")
-	rootCmd.Flags().StringVarP(&cookie, "cookie", "c", "", "Set cookies for the request")
-	rootCmd.Flags().
+	registerFlags(rootCmd)
+}
+
+// registerFlags declares every sscheck flag on cmd.
+func registerFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVar(&configPath, "config", "", "Path to the YAML config file (default: user config dir)")
+	cmd.Flags().StringVarP(&port, "port", "p", "", "Set a custom port to connect to")
+	cmd.Flags().StringVarP(&cookie, "cookie", "c", "", "Set cookies for the request")
+	cmd.Flags().
 		StringArrayVarP(&customHeaders, "header", "H", nil, "Add custom headers (format: 'Header: value')")
-	rootCmd.Flags().
+	cmd.Flags().
 		BoolVarP(&disableSSL, "disable-ssl", "d", false, "Disable SSL/TLS certificate validation")
-	rootCmd.Flags().
+	cmd.Flags().
 		StringVarP(&method, "method", "m", "HEAD", "HTTP method to use (HEAD, GET, POST, PUT, DELETE)")
-	rootCmd.Flags().BoolVarP(&jsonOutput, "json", "j", false, "Output results in JSON format")
-	rootCmd.Flags().
+	cmd.Flags().BoolVarP(&jsonOutput, "json", "j", false, "Output results in JSON format")
+	cmd.Flags().
 		BoolVarP(&showInfo, "info", "I", false, "Display information disclosure headers")
-	rootCmd.Flags().BoolVarP(&showCache, "cache", "x", false, "Display caching headers")
-	rootCmd.Flags().
+	cmd.Flags().BoolVarP(&showCache, "cache", "x", false, "Display caching headers")
+	cmd.Flags().
 		BoolVarP(&showDeprecated, "deprecated", "k", false, "Display deprecated headers")
-	rootCmd.Flags().
+	cmd.Flags().
 		BoolVar(&showCookies, "cookies", false, "Analyze cookies for security issues (use -m GET)")
-	rootCmd.Flags().
+	cmd.Flags().
 		BoolVar(&showCORS, "cors", false, "Analyze CORS configuration (typically on APIs)")
-	rootCmd.Flags().StringVar(&proxyURL, "proxy", "", "Set a proxy (e.g., http://127.0.0.1:8080)")
-	rootCmd.Flags().StringVar(&hostsFile, "hfile", "", "Load a list of hosts from a file")
-	rootCmd.Flags().IntVarP(&timeout, "timeout", "t", 10, "Request timeout in seconds")
-	rootCmd.Flags().BoolVarP(&followRedirects, "follow", "f", true, "Follow redirects")
-	rootCmd.Flags().
+	cmd.Flags().StringVar(&proxyURL, "proxy", "", "Set a proxy (e.g., http://127.0.0.1:8080)")
+	cmd.Flags().StringVar(&hostsFile, "hfile", "", "Load a list of hosts from a file")
+	cmd.Flags().IntVarP(&timeout, "timeout", "t", 10, "Request timeout in seconds")
+	cmd.Flags().BoolVarP(&followRedirects, "follow", "f", true, "Follow redirects")
+	cmd.Flags().
 		BoolVarP(&interactive, "interactive", "i", false, "Run in interactive mode with TUI")
-	rootCmd.Flags().IntVarP(&workers, "workers", "w", 10, "Number of concurrent workers")
-	rootCmd.Flags().BoolVar(&noSummary, "no-summary", false, "Disable score summary table")
+	cmd.Flags().IntVarP(&workers, "workers", "w", 10, "Number of concurrent workers")
+	cmd.Flags().BoolVar(&noSummary, "no-summary", false, "Disable score summary table")
+}
+
+// resolveConfig loads the config file, then lets explicitly set flags override it.
+func resolveConfig(cmd *cobra.Command) (config.Config, error) {
+	path := configPath
+	if path == "" {
+		p, err := config.Path()
+		if err != nil {
+			return config.Config{}, fmt.Errorf("config path: %w", err)
+		}
+		path = p
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		return config.Config{}, fmt.Errorf("config %s: %w", path, err)
+	}
+
+	f := cmd.Flags()
+	if f.Changed("port") {
+		cfg.Port = port
+	}
+	if f.Changed("cookie") {
+		cfg.Cookie = cookie
+	}
+	if f.Changed("header") {
+		merged := make(map[string]string, len(cfg.Headers))
+		maps.Copy(merged, cfg.Headers)
+		maps.Copy(merged, parseCustomHeaders(customHeaders))
+		cfg.Headers = merged
+	}
+	if f.Changed("disable-ssl") {
+		cfg.DisableSSL = disableSSL
+	}
+	if f.Changed("method") {
+		cfg.Method = method
+	}
+	if f.Changed("info") {
+		cfg.ShowInfo = showInfo
+	}
+	if f.Changed("cache") {
+		cfg.ShowCache = showCache
+	}
+	if f.Changed("deprecated") {
+		cfg.ShowDeprecated = showDeprecated
+	}
+	if f.Changed("cookies") {
+		cfg.ShowCookies = showCookies
+	}
+	if f.Changed("cors") {
+		cfg.ShowCORS = showCORS
+	}
+	if f.Changed("proxy") {
+		cfg.Proxy = proxyURL
+	}
+	if f.Changed("timeout") {
+		cfg.Timeout = timeout
+	}
+	if f.Changed("follow") {
+		cfg.FollowRedirects = followRedirects
+	}
+	if f.Changed("workers") {
+		cfg.Workers = workers
+	}
+	if f.Changed("no-summary") {
+		cfg.NoSummary = noSummary
+	}
+
+	if err := cfg.Validate(); err != nil {
+		return config.Config{}, fmt.Errorf("config %s: %w", path, err)
+	}
+	return cfg, nil
 }
 
 // Load targets from a file, one per line
@@ -182,7 +252,7 @@ func parseCustomHeaders(headers []string) map[string]string {
 }
 
 // Run the checker in CLI mode
-func runCLI(targets []string, opts *checker.Options) {
+func runCLI(targets []string, opts *checker.Options, noSummary bool) {
 	c := checker.New(opts)
 
 	// Start spinner for non-JSON output

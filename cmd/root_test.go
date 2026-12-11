@@ -2,9 +2,15 @@ package cmd
 
 import (
 	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/gookit/color"
+	"github.com/spf13/cobra"
+
+	"github.com/statoon54/sscheck/internal/config"
 )
 
 func TestGetScoreColor(t *testing.T) {
@@ -181,5 +187,80 @@ func TestLoadTargetsFromFileEmpty(t *testing.T) {
 
 	if len(targets) != 0 {
 		t.Errorf("loadTargetsFromFile() returned %d targets, want 0", len(targets))
+	}
+}
+
+// resolveWith builds a fresh command, parses args and resolves the config.
+func resolveWith(t *testing.T, yaml string, args ...string) (config.Config, error) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if yaml != "" {
+		if err := os.WriteFile(path, []byte(yaml), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := &cobra.Command{Use: "x"}
+	registerFlags(cmd)
+	if err := cmd.ParseFlags(append([]string{"--config", path}, args...)); err != nil {
+		t.Fatal(err)
+	}
+	return resolveConfig(cmd)
+}
+
+func TestResolveConfigNoFileUsesDefaults(t *testing.T) {
+	cfg, err := resolveWith(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(cfg, config.Default()) {
+		t.Errorf("got %+v, want defaults", cfg)
+	}
+}
+
+func TestResolveConfigFileValues(t *testing.T) {
+	cfg, err := resolveWith(t, "workers: 30\nmethod: GET\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Workers != 30 || cfg.Method != "GET" {
+		t.Errorf("got workers=%d method=%s", cfg.Workers, cfg.Method)
+	}
+}
+
+func TestResolveConfigFlagWins(t *testing.T) {
+	cfg, err := resolveWith(t, "workers: 30\nmethod: GET\n", "-w", "5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Workers != 5 || cfg.Method != "GET" {
+		t.Errorf("got workers=%d method=%s", cfg.Workers, cfg.Method)
+	}
+}
+
+func TestResolveConfigHeadersMerge(t *testing.T) {
+	cfg, err := resolveWith(t, "headers:\n  X-A: \"1\"\n  X-B: \"2\"\n", "-H", "X-B: 9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"X-A": "1", "X-B": "9"}
+	if !reflect.DeepEqual(cfg.Headers, want) {
+		t.Errorf("got %v, want %v", cfg.Headers, want)
+	}
+}
+
+func TestResolveConfigInvalidFile(t *testing.T) {
+	_, err := resolveWith(t, "workers: 0\n")
+	if err == nil || !strings.Contains(err.Error(), "workers") {
+		t.Errorf("got %v, want error mentioning workers", err)
+	}
+}
+
+func TestResolveConfigFollowFalseFromFile(t *testing.T) {
+	cfg, err := resolveWith(t, "follow_redirects: false\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.FollowRedirects {
+		t.Error("FollowRedirects = true, want false")
 	}
 }
