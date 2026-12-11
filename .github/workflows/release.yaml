@@ -26,7 +26,8 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Run tests
-        run: go test -v ./...
+        # The NSGo desktop app is tested by the gui job of ci.yaml.
+        run: go test -v $(go list ./... | grep -v /cmd/sscheck-gui)
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6

@@ -95,6 +95,7 @@ Flags:
   -i, --interactive          Run in interactive mode with TUI
   -j, --json                 Output results in JSON format
   -m, --method string        HTTP method to use (HEAD, GET, POST, PUT, DELETE) (default "HEAD")
+      --no-summary           Disable score summary table
   -p, --port string          Set a custom port to connect to
       --proxy string         Set a proxy (e.g., http://127.0.0.1:8080)
   -t, --timeout int          Request timeout in seconds (default 10)
