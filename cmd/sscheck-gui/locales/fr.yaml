@@ -56,3 +56,10 @@ cfgDefaults: Valeurs par défaut
 cfgSave: Enregistrer
 cfgSaved: Configuration enregistrée
 cfgSaveError: "Impossible d'enregistrer la configuration : {reason}"
+cfgErrWorkers: Entre 1 et 100
+cfgErrTimeout: Entre 1 et 300 secondes
+cfgErrMethod: HEAD, GET, POST, PUT ou DELETE
+cfgErrPort: Vide, ou entre 1 et 65535
+cfgErrProxy: URL http, https ou socks5 avec un hôte
+cfgErrHeaders: Le nom d'un en-tête ne doit pas être vide
+cfgErrTheme: Système, clair ou sombre

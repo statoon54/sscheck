@@ -73,6 +73,9 @@ type State struct {
 	// they were asked; writing says one is being written.
 	queue   []saveRequest
 	writing bool
+	// requested is the last configuration asked to be saved, which the
+	// writes in flight will leave as Saved.
+	requested config.Config
 }
 
 // saveRequest is a SaveConfig call waiting its turn.
@@ -127,10 +130,22 @@ func NewState(cx *core.Scope, d Deps) *State {
 // the order they were asked, so the last one asked is what ends up on disk
 // and in Saved.
 func (s *State) SaveConfig(cx *core.Scope, c config.Config, done func(error)) { //nolint:gocritic // Config is passed by value as config.Save takes it
+	s.requested = c
 	s.queue = append(s.queue, saveRequest{c: c, done: done})
 	if !s.writing {
 		s.writeNext(cx)
 	}
+}
+
+// Latest is the configuration the saved one is about to become: the last
+// one asked to be saved while saves are waiting or being written, else
+// Saved. Changes made on top of the configuration start from it, so that
+// two saves in a row do not undo each other.
+func (s *State) Latest() config.Config {
+	if s.writing || len(s.queue) > 0 {
+		return s.requested
+	}
+	return s.Saved.GetUntracked()
 }
 
 // writeNext starts writing the oldest waiting save, if any.
@@ -163,7 +178,7 @@ func (s *State) writeNext(cx *core.Scope) {
 // the saved configuration as they are; if the save fails the saved theme
 // comes back and SaveErr says why.
 func (s *State) SetTheme(cx *core.Scope, t string) {
-	c := s.Saved.GetUntracked()
+	c := s.Latest()
 	if c.Theme == t {
 		return
 	}

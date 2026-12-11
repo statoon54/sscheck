@@ -128,6 +128,13 @@ const (
 	textCfgDefaults
 	textCfgSave
 	textCfgSaved
+	textCfgErrWorkers
+	textCfgErrTimeout
+	textCfgErrMethod
+	textCfgErrPort
+	textCfgErrProxy
+	textCfgErrHeaders
+	textCfgErrTheme
 	numTexts
 )
 
@@ -182,22 +189,31 @@ var keyOfText = [numTexts]string{
 	"cfgDefaults",
 	"cfgSave",
 	"cfgSaved",
+	"cfgErrWorkers",
+	"cfgErrTimeout",
+	"cfgErrMethod",
+	"cfgErrPort",
+	"cfgErrProxy",
+	"cfgErrHeaders",
+	"cfgErrTheme",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration saved",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or dark",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
 		6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4, 19,
+		25, 33, 38, 36, 48, 31, 29,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistrée",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombre",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
 		6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11, 26,
+		14, 23, 30, 25, 39, 43, 25,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1018,3 +1034,52 @@ func (msgs Messages) CfgSaveError(reason string) string {
 		}
 	}
 }
+
+// CfgErrWorkers says "Must be between 1 and 100"
+// in the language the app shows under cx.
+func CfgErrWorkers(cx *core.Scope) string { return textFor(cx, textCfgErrWorkers) }
+
+// CfgErrWorkers is the package's CfgErrWorkers in the language of msgs.
+func (msgs Messages) CfgErrWorkers() string { return msgs.text(textCfgErrWorkers) }
+
+// CfgErrTimeout says "Must be between 1 and 300 seconds"
+// in the language the app shows under cx.
+func CfgErrTimeout(cx *core.Scope) string { return textFor(cx, textCfgErrTimeout) }
+
+// CfgErrTimeout is the package's CfgErrTimeout in the language of msgs.
+func (msgs Messages) CfgErrTimeout() string { return msgs.text(textCfgErrTimeout) }
+
+// CfgErrMethod says "Must be HEAD, GET, POST, PUT or DELETE"
+// in the language the app shows under cx.
+func CfgErrMethod(cx *core.Scope) string { return textFor(cx, textCfgErrMethod) }
+
+// CfgErrMethod is the package's CfgErrMethod in the language of msgs.
+func (msgs Messages) CfgErrMethod() string { return msgs.text(textCfgErrMethod) }
+
+// CfgErrPort says "Must be empty or between 1 and 65535"
+// in the language the app shows under cx.
+func CfgErrPort(cx *core.Scope) string { return textFor(cx, textCfgErrPort) }
+
+// CfgErrPort is the package's CfgErrPort in the language of msgs.
+func (msgs Messages) CfgErrPort() string { return msgs.text(textCfgErrPort) }
+
+// CfgErrProxy says "Must be an http, https or socks5 URL with a host"
+// in the language the app shows under cx.
+func CfgErrProxy(cx *core.Scope) string { return textFor(cx, textCfgErrProxy) }
+
+// CfgErrProxy is the package's CfgErrProxy in the language of msgs.
+func (msgs Messages) CfgErrProxy() string { return msgs.text(textCfgErrProxy) }
+
+// CfgErrHeaders says "A header name must not be empty"
+// in the language the app shows under cx.
+func CfgErrHeaders(cx *core.Scope) string { return textFor(cx, textCfgErrHeaders) }
+
+// CfgErrHeaders is the package's CfgErrHeaders in the language of msgs.
+func (msgs Messages) CfgErrHeaders() string { return msgs.text(textCfgErrHeaders) }
+
+// CfgErrTheme says "Must be system, light or dark"
+// in the language the app shows under cx.
+func CfgErrTheme(cx *core.Scope) string { return textFor(cx, textCfgErrTheme) }
+
+// CfgErrTheme is the package's CfgErrTheme in the language of msgs.
+func (msgs Messages) CfgErrTheme() string { return msgs.text(textCfgErrTheme) }

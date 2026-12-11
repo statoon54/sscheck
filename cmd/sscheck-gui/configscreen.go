@@ -40,9 +40,8 @@ type ConfigForm struct {
 
 	// Dirty says the form differs from the saved configuration.
 	Dirty *core.Memo[bool]
-	// ErrField and ErrMsg say which field failed validation, as the YAML
-	// file names it, and why.
-	ErrField, ErrMsg *core.Signal[string]
+	// ErrField says which field failed validation, as the YAML file names it.
+	ErrField *core.Signal[string]
 	// SaveErr is why the last save could not be written, or "".
 	SaveErr *core.Signal[string]
 	// Done says the form was just saved.
@@ -55,7 +54,6 @@ func newConfigForm(cx *core.Scope, s *State) *ConfigForm {
 		cfg:      core.NewSignalFunc(cx, config.Default(), configEqual),
 		rows:     core.NewSignalFunc[[]headerRow](cx, nil, nil),
 		ErrField: core.NewSignal(cx, ""),
-		ErrMsg:   core.NewSignal(cx, ""),
 		SaveErr:  core.NewSignal(cx, ""),
 		Done:     core.NewSignal(cx, false),
 	}
@@ -104,7 +102,6 @@ func (f *ConfigForm) Config() config.Config {
 func (f *ConfigForm) edited() {
 	f.touched = true
 	f.ErrField.Set("")
-	f.ErrMsg.Set("")
 	f.SaveErr.Set("")
 	f.Done.Set(false)
 }
@@ -132,15 +129,14 @@ func (f *ConfigForm) Defaults() {
 // Save validates the form and, if it is valid, saves it off the engine.
 func (f *ConfigForm) Save(cx *core.Scope) {
 	f.ErrField.Set("")
-	f.ErrMsg.Set("")
 	f.SaveErr.Set("")
 	f.Done.Set(false)
 	c := f.Config()
+	c.Theme = f.s.Latest().Theme // the theme may have just been chosen
 	if err := c.Validate(); err != nil {
 		var ve *config.ValidationError
 		if errors.As(err, &ve) {
 			f.ErrField.Set(ve.Field)
-			f.ErrMsg.Set(ve.Msg)
 		} else {
 			f.SaveErr.Set(err.Error())
 		}
@@ -151,7 +147,10 @@ func (f *ConfigForm) Save(cx *core.Scope) {
 			f.SaveErr.Set(err.Error())
 			return
 		}
-		f.touched = false
+		// Edits made while writing are not saved: keep them.
+		if configEqual(f.Config(), c) {
+			f.touched = false
+		}
 		f.Done.Set(true)
 	})
 }
@@ -170,7 +169,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 	// fieldError says why field failed validation, under its row.
 	fieldError := func(name string) core.Node {
 		return core.Show{When: func() bool { return f.ErrField.Get() == name }, Then: func(cx *core.Scope) core.Node {
-			return core.Text{TestID: "cfg-error-" + name, Role: core.RoleAlert, ContentFunc: f.ErrMsg.Get,
+			return core.Text{TestID: "cfg-error-" + name, Role: core.RoleAlert, ContentFunc: func() string { return validationMessage(cx, name) },
 				StyleFunc: func() core.Style {
 					return ui.TypeCaption.Merge(core.Style{Color: colors.Danger(), Padding: core.Edges{Left: 12, Right: 12, Bottom: 6}})
 				}}
@@ -358,4 +357,24 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 		}},
 		core.Scroll{Style: core.Style{FlexGrow: 1}, Children: []core.Node{grid}},
 		footer)
+}
+
+// validationMessage says why the field named as in the YAML file is invalid.
+func validationMessage(cx *core.Scope, field string) string {
+	switch field {
+	case "workers":
+		return locales.CfgErrWorkers(cx)
+	case "timeout":
+		return locales.CfgErrTimeout(cx)
+	case "method":
+		return locales.CfgErrMethod(cx)
+	case "port":
+		return locales.CfgErrPort(cx)
+	case "proxy":
+		return locales.CfgErrProxy(cx)
+	case "headers":
+		return locales.CfgErrHeaders(cx)
+	default:
+		return locales.CfgErrTheme(cx)
+	}
 }

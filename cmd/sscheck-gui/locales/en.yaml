@@ -118,3 +118,10 @@ cfgSaved: Configuration saved
 cfgSaveError:
   message: "Couldn't save the configuration: {reason}"
   description: Shown when writing the configuration file fails; the saved configuration is unchanged.
+cfgErrWorkers: Must be between 1 and 100
+cfgErrTimeout: Must be between 1 and 300 seconds
+cfgErrMethod: Must be HEAD, GET, POST, PUT or DELETE
+cfgErrPort: Must be empty or between 1 and 65535
+cfgErrProxy: Must be an http, https or socks5 URL with a host
+cfgErrHeaders: A header name must not be empty
+cfgErrTheme: Must be system, light or dark

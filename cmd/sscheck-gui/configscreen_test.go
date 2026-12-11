@@ -83,7 +83,9 @@ func TestValidationBlocksSave(t *testing.T) {
 	app.WaitFor("text:/Workers/", time.Second)
 	setNumber(app, "cfg-workers", "0")
 	app.Press("id:cfg-save")
-	app.Find("id:cfg-error-workers")
+	if got := app.Find("id:cfg-error-workers").Text; got != "Must be between 1 and 100" {
+		t.Errorf("error = %q", got)
+	}
 	if c := mustLoad(t, path); c.Workers != 5 {
 		t.Errorf("workers = %d, file must be unchanged", c.Workers)
 	}
@@ -216,6 +218,118 @@ func TestSavesAreSerialized(t *testing.T) {
 		}
 		if got := s.LoadErr.GetUntracked(); got != "" {
 			t.Errorf("LoadErr = %q after a save, want it cleared", got)
+		}
+	})
+	app.Settle()
+}
+
+// rawState runs NewState alone, to drive it from the engine's goroutine.
+func rawState(t *testing.T, path string) (*nsgotest.App, *State, *core.Scope) {
+	t.Helper()
+	var s *State
+	var scope *core.Scope
+	deps := Deps{ConfigPath: path, Scan: fakeScan, Now: time.Now}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		s, scope = NewState(cx, deps), cx
+		return core.View{}
+	})
+	return app, s, scope
+}
+
+// TestFormSaveAndThemeKeepBoth fires a form save and a theme change back to
+// back, in both orders: the file and Saved end with the form's edits and
+// the new theme.
+func TestFormSaveAndThemeKeepBoth(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(s *State, cx *core.Scope)
+	}{
+		{"save then theme", func(s *State, cx *core.Scope) { s.Form.Save(cx); s.SetTheme(cx, "dark") }},
+		{"theme then save", func(s *State, cx *core.Scope) { s.SetTheme(cx, "dark"); s.Form.Save(cx) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := tempConfig(t)
+			app, s, scope := rawState(t, path)
+			app.Post(func() {
+				s.Form.edit(func(c *config.Config) { c.Workers = 20 })
+				tc.do(s, scope)
+			})
+			app.WaitUntil(5*time.Second, func() bool {
+				c, err := config.Load(path)
+				return err == nil && c.Workers == 20 && c.Theme == "dark"
+			})
+			app.Settle()
+			app.Post(func() {
+				if c := s.Saved.GetUntracked(); c.Workers != 20 || c.Theme != "dark" {
+					t.Errorf("Saved = %d/%s, want 20/dark", c.Workers, c.Theme)
+				}
+				if s.Form.Dirty.Get() {
+					t.Error("form dirty after both saves")
+				}
+				if got := s.Form.cfg.GetUntracked().Workers; got != 20 {
+					t.Errorf("form workers = %d, the edit was lost", got)
+				}
+			})
+			app.Settle()
+		})
+	}
+}
+
+func TestValidationMessageInFrench(t *testing.T) {
+	deps := Deps{ConfigPath: tempConfig(t), Scan: fakeScan, Now: time.Now}
+	app := nsgotest.Start(t, NewRoot(deps), nsgotest.Size(1100, 720),
+		nsgotest.Environment(core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "fr-FR"}))
+	app.Press("id:nav-config")
+	setNumber(app, "cfg-workers", "0")
+	app.Press("id:cfg-save")
+	if got := app.Find("id:cfg-error-workers").Text; got != "Entre 1 et 100" {
+		t.Errorf("error = %q", got)
+	}
+}
+
+// TestSaveErrorKeepsExistingFile fails to write over a valid file: it stays
+// as it was.
+func TestSaveErrorKeepsExistingFile(t *testing.T) {
+	ro := filepath.Join(t.TempDir(), "ro")
+	if err := os.Mkdir(ro, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(ro, "config.yaml")
+	const body = "workers: 5\nmethod: HEAD\ntimeout: 10\ntheme: system\n"
+	writeConfig(t, path, body)
+	if err := os.Chmod(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o700) }) //nolint:errcheck // cleanup
+	if f, err := os.CreateTemp(ro, "x"); err == nil {
+		_ = f.Close() //nolint:errcheck // probe
+		t.Skip("directory is writable despite its mode (root or Windows)")
+	}
+	app := openConfig(t, path)
+	app.WaitUntil(5*time.Second, func() bool { return numberText(app, "cfg-workers") == "5" })
+	setNumber(app, "cfg-workers", "20")
+	app.Press("id:cfg-save")
+	app.WaitFor("id:cfg-save-error", 5*time.Second)
+	got, err := os.ReadFile(path)
+	if err != nil || string(got) != body {
+		t.Errorf("file = %q, %v; want it unchanged", got, err)
+	}
+}
+
+// TestEditDuringSaveStaysDirty keeps an edit made while the save is written.
+func TestEditDuringSaveStaysDirty(t *testing.T) {
+	path := tempConfig(t)
+	app, s, scope := rawState(t, path)
+	app.Post(func() {
+		s.Form.edit(func(c *config.Config) { c.Workers = 20 })
+		s.Form.Save(scope)
+		s.Form.edit(func(c *config.Config) { c.Workers = 30 })
+	})
+	app.WaitUntil(5*time.Second, func() bool { return mustLoad(t, path).Workers == 20 })
+	app.Settle()
+	app.Post(func() {
+		if !s.Form.Dirty.Get() || s.Form.cfg.GetUntracked().Workers != 30 {
+			t.Errorf("dirty = %v, workers = %d: the later edit was lost", s.Form.Dirty.Get(), s.Form.cfg.GetUntracked().Workers)
 		}
 	})
 	app.Settle()
