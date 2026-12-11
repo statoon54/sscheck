@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo/sscheck-icon.svg" alt="sscheck logo" width="128" height="128">
+</p>
+
 # sscheck - Security Headers Check
 
 ![GitHub Release](https://img.shields.io/github/v/release/statoon54/sscheck)
@@ -17,6 +21,9 @@ A Go implementation of [shcheck](https://github.com/santoru/shcheck) - a tool to
 - 🌍 CORS configuration analysis
 - 🛡️ In-depth security policy analysis (inspired by [Mozilla Observatory](https://developer.mozilla.org/en-US/observatory/docs/tests_and_scoring))
 - 📊 **Mozilla Observatory Scoring System** with grades (A+ to F)
+- 🖥️ Native desktop GUI (`sscheck-gui`) built with [NSGo](https://nsgo.dev), light and dark themes
+- ⚙️ Shared YAML configuration file, used by the CLI and the GUI
+- 📑 Excel (`.xlsx`) export from the CLI and the GUI
 
 ## Security Headers Checked
 
@@ -75,6 +82,7 @@ Usage:
 
 Flags:
   -c, --cookie string        Set cookies for the request
+      --config string        Path to the YAML config file (default: user config dir)
       --cookies              Display cookie security analysis
       --cors                 Display CORS configuration analysis
   -k, --deprecated           Display deprecated headers
@@ -92,6 +100,7 @@ Flags:
   -t, --timeout int          Request timeout in seconds (default 10)
   -w, --workers int          Number of concurrent workers (default 10)
   -x, --cache                Display caching headers
+      --xlsx string          Write the results to an Excel (.xlsx) file
 ```
 
 ### Examples
@@ -189,6 +198,89 @@ Controls:
 - `↑/↓` or `j/k`: Navigate between results
 - `a`: Toggle show all headers
 - `q` or `Esc`: Quit
+
+## Desktop GUI
+
+`sscheck-gui` is a native desktop app (macOS, Windows, Linux) built with [NSGo](https://nsgo.dev). It has four screens: **Import** (open a text file or paste a list of servers, one per line, duplicates are ignored), **Configuration** (every scan option, saved to the shared config file), **Results** (live progress, a table with a detail panel for the selected server) and **Summary** (key figures, grade distribution, most frequent missing headers, sites needing attention). The theme is **System**, **Light** or **Dark**.
+
+| Light | Dark |
+| ----- | ---- |
+| ![sscheck-gui, light theme](docs/images/gui-light.png) | ![sscheck-gui, dark theme](docs/images/gui-dark.png) |
+
+```bash
+# Run the app with hot reload (from a clone of the repository)
+make gui-dev
+
+# Build the app (output in cmd/sscheck-gui/dist)
+make gui
+
+# Run the GUI tests (headless)
+make gui-test
+```
+
+The GUI tools are run through `go tool nsgo`, so nothing needs to be installed besides Go. The scan always uses the **saved** configuration.
+
+## Configuration file
+
+The CLI and the GUI share one YAML file, written by the GUI's Configuration screen and read by the CLI. A missing file means the built-in defaults, so without a file `sscheck` behaves exactly as before.
+
+Default location (`<user config dir>/sscheck/config.yaml`, as returned by Go's `os.UserConfigDir`):
+
+| OS | Path |
+| -- | ---- |
+| Linux | `~/.config/sscheck/config.yaml` |
+| macOS | `~/Library/Application Support/sscheck/config.yaml` |
+| Windows | `%AppData%\sscheck\config.yaml` |
+
+Use `--config <path>` to read another file. A complete example, with the default values:
+
+```yaml
+workers: 10            # concurrent workers, 1-100
+timeout: 10            # request timeout in seconds, 1-300
+method: HEAD           # HEAD, GET, POST, PUT or DELETE
+follow_redirects: true
+disable_ssl: false     # skip TLS certificate validation
+port: ""               # custom port, empty or 1-65535
+proxy: ""              # http://, https:// or socks5:// URL
+cookie: ""             # Cookie header sent with each request
+headers:               # extra request headers
+  X-Example: value
+show_info: false       # information disclosure headers
+show_cache: false      # caching headers
+show_deprecated: false # deprecated headers
+show_cookies: false    # cookie security analysis
+show_cors: false       # CORS analysis
+no_summary: false      # hide the score summary table (CLI)
+theme: system          # system, light or dark (GUI only)
+```
+
+Every key is optional: a missing key keeps its default, and unknown keys are ignored.
+
+**Precedence:** command-line flags > config file > defaults. Only flags you pass explicitly override the file; headers given with `-H` are added to the `headers` of the file (the flag wins for the same name). An unreadable or invalid file stops the CLI with an error and exit code 1, there is no silent fallback. Only the file is validated, flag values keep their historical behavior. Options that only make sense on the command line (`--json`, `-i`, `--hfile`, `--xlsx`) are not part of the file.
+
+**The file may contain secrets.** The `cookie` and the `headers` (for example `Authorization`) often hold tokens. sscheck writes the file atomically with permissions `0600` and creates its directory with `0700`; keep it that way, do not commit it and do not share it.
+
+## Excel export
+
+Write the results to an Excel workbook after the scan:
+
+```bash
+sscheck --xlsx report.xlsx github.com google.com
+sscheck --xlsx report.xlsx -j --hfile targets.txt   # also works with JSON output
+```
+
+`--xlsx` cannot be combined with `-i` (interactive mode). In the GUI, the **Export to Excel…** button of the Results and Summary screens opens a save dialog (suggested name `sscheck-YYYY-MM-DD-HHMM.xlsx`); it is disabled until a scan has finished.
+
+The workbook has four sheets (named in French):
+
+| Sheet | Content |
+| ----- | ------- |
+| `Récapitulatif` | Scan date, options used, key figures (servers, succeeded, errors, average score and grade), grade distribution, most frequent missing headers |
+| `Résultats` | One row per server: target, effective URL, HTTP status, score, grade, safe and missing header counts, missing header list, error |
+| `En-têtes` | One row per server and header: present or not, value, issues found, severity |
+| `Règles` | One row per server and scoring rule: description, modifier, applied or not |
+
+Scores are numbers (not text), so sorting and formulas work; header rows are frozen and filtered.
 
 ## Security Analysis
 
@@ -346,4 +438,6 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 - Inspired by [shcheck](https://github.com/santoru/shcheck) by santoru
 - Security analysis based on [Mozilla Observatory](https://developer.mozilla.org/en-US/observatory/docs/tests_and_scoring)
+- Logo: gopher after Renée French's Go gopher, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- GUI built with [NSGo](https://nsgo.dev), Excel export with [excelize](https://github.com/xuri/excelize)
 - Built with [Bubbletea](https://github.com/charmbracelet/bubbletea), [Lipgloss](https://github.com/charmbracelet/lipgloss) and [gookit/color](https://github.com/gookit/color)

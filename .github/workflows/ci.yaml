@@ -22,7 +22,8 @@ jobs:
         run: go mod download
 
       - name: Run tests
-        run: go test -v -coverprofile=coverage.out ./...
+        # The NSGo desktop app is tested in the gui job (go tool nsgo test).
+        run: go test -v -coverprofile=coverage.out $(go list ./... | grep -v /cmd/sscheck-gui)
 
       - name: Upload coverage to Codecov
         if: ${{ env.CODECOV_TOKEN != '' }}
@@ -50,6 +51,26 @@ jobs:
           chmod +x codecov
           ./codecov upload-process -t "$CODECOV_TOKEN" -f coverage.out --git-service github
 
+  gui:
+    # NSGo desktop app (cmd/sscheck-gui). Checks and tests run headless, so no
+    # display or extra packages are needed; the Go toolchain comes from go.mod.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check (vet, catalogs)
+        working-directory: cmd/sscheck-gui
+        run: go tool nsgo check
+
+      - name: Test
+        run: go tool nsgo test ./cmd/sscheck-gui/...
+
   lint:
     runs-on: ubuntu-latest
     container:
@@ -74,7 +95,7 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: golang:1.27-alpine
-    needs: [test, lint]
+    needs: [test, gui, lint]
     strategy:
       matrix:
         goos: [linux, darwin, windows]

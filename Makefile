@@ -28,6 +28,13 @@ GOVET := $(GO) vet
 GOFMT := gofmt
 GOLINT := golangci-lint
 
+# Desktop GUI (NSGo app, built and tested with `go tool nsgo`)
+GUI_DIR := cmd/sscheck-gui
+GUI_PKG := ./$(GUI_DIR)/...
+NSGO := $(GO) tool nsgo
+# Packages tested with plain `go test` (the GUI goes through nsgo)
+CLI_PKGS = $$($(GO) list ./... | grep -v /$(GUI_DIR))
+
 # Platforms for cross-compilation
 PLATFORMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64
 
@@ -37,7 +44,7 @@ YELLOW := \033[0;33m
 RED := \033[0;31m
 NC := \033[0m # No Color
 
-.PHONY: all build clean test lint fmt vet deps help version release release-dry-run install uninstall
+.PHONY: all build clean test lint fmt vet deps help version release release-dry-run install uninstall gui gui-dev gui-test
 
 # Default target
 all: clean lint test build
@@ -77,18 +84,35 @@ uninstall:
 	@rm -f $(GOPATH)/bin/$(APP_NAME)
 	@echo "$(GREEN)✓ Uninstalled$(NC)"
 
+## GUI targets
+
+# Build the desktop GUI (output in $(GUI_DIR)/dist)
+gui:
+	@echo "$(GREEN)Building sscheck-gui...$(NC)"
+	cd $(GUI_DIR) && $(NSGO) build
+	@echo "$(GREEN)✓ GUI build complete: $(GUI_DIR)/dist$(NC)"
+
+# Run the desktop GUI with hot reload
+gui-dev:
+	cd $(GUI_DIR) && $(NSGO) dev
+
+# Run the desktop GUI tests (headless)
+gui-test:
+	@echo "$(GREEN)Running GUI tests...$(NC)"
+	$(NSGO) test $(GUI_PKG)
+
 ## Quality targets
 
 # Run tests
 test:
 	@echo "$(GREEN)Running tests...$(NC)"
-	$(GOTEST) -v -race -cover ./...
+	$(GOTEST) -v -race -cover $(CLI_PKGS)
 
 # Run tests with coverage report
 test-coverage:
 	@echo "$(GREEN)Running tests with coverage...$(NC)"
 	@mkdir -p $(BUILD_DIR)
-	$(GOTEST) -v -race -coverprofile=$(BUILD_DIR)/coverage.out ./...
+	$(GOTEST) -v -race -coverprofile=$(BUILD_DIR)/coverage.out $(CLI_PKGS)
 	$(GO) tool cover -html=$(BUILD_DIR)/coverage.out -o $(BUILD_DIR)/coverage.html
 	@echo "$(GREEN)✓ Coverage report: $(BUILD_DIR)/coverage.html$(NC)"
 
@@ -203,8 +227,13 @@ help:
 	@echo "  install       Install to GOPATH/bin"
 	@echo "  uninstall     Remove from GOPATH/bin"
 	@echo ""
+	@echo "GUI targets:"
+	@echo "  gui           Build the desktop GUI (cmd/sscheck-gui)"
+	@echo "  gui-dev       Run the desktop GUI with hot reload"
+	@echo "  gui-test      Run the desktop GUI tests (headless)"
+	@echo ""
 	@echo "Quality targets:"
-	@echo "  test          Run tests"
+	@echo "  test          Run tests (CLI packages; GUI: gui-test)"
 	@echo "  test-coverage Run tests with coverage report"
 	@echo "  lint          Run linter (golangci-lint)"
 	@echo "  fmt           Format code"

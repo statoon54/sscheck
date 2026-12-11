@@ -3,9 +3,15 @@
 package locales
 
 import (
+	baselocales "github.com/nsgo-dev/nsgo/base/locales"
+	textviewlocales "github.com/nsgo-dev/nsgo/base/textview/locales"
 	"github.com/nsgo-dev/nsgo/core"
+	desktoplocales "github.com/nsgo-dev/nsgo/desktop/locales"
 	"github.com/nsgo-dev/nsgo/i18n"
+	mobilelocales "github.com/nsgo-dev/nsgo/mobile/locales"
+	updaterlocales "github.com/nsgo-dev/nsgo/updater/locales"
 	"strings"
+	"time"
 )
 
 // Source is the language the messages are written in.
@@ -17,6 +23,303 @@ var Catalog = i18n.NewCatalog("en", "fr")
 // The catalog's languages are the app's: those it shows.
 func init() {
 	i18n.SetApp(Catalog)
+}
+
+// The messages this package supplies to others.
+func init() {
+	baselocales.Supply("fr", baselocales.Translation{
+		Texts: map[string]string{
+			"diffExpandAll":             "Tout développer",
+			"diffStage":                 "Indexer",
+			"diffDiscardChanges":        "Annuler les modifications…",
+			"collapseMerge":             "Réduire la fusion",
+			"expandMerge":               "Développer la fusion",
+			"colorHue":                  "Teinte",
+			"colorAlpha":                "Opacité",
+			"colorSaturationBrightness": "Saturation et luminosité",
+			"colorHex":                  "Couleur hexadécimale",
+			"colorEyeDropper":           "Choisir une couleur à l’écran",
+			"colorFormat":               "Format de couleur",
+			"colorCopy":                 "Copier la couleur",
+			"colorRed":                  "Rouge",
+			"colorGreen":                "Vert",
+			"colorBlue":                 "Bleu",
+			"colorHueDegrees":           "Teinte en degrés",
+			"colorSaturationPercent":    "Saturation en pourcentage",
+			"colorBrightnessPercent":    "Luminosité en pourcentage",
+			"colorLightnessPercent":     "Clarté en pourcentage",
+			"colorOpacityPercent":       "Opacité en pourcentage",
+			"calendarPrevious":          "Mois précédent",
+			"calendarNext":              "Mois suivant",
+			"listClear":                 "Effacer",
+			"listNothingFound":          "Aucun résultat",
+			"listSearch":                "Rechercher",
+			"commandSearch":             "Rechercher des commandes",
+			"commandSearchPlaceholder":  "Rechercher des commandes…",
+			"commandNoMatches":          "Aucune commande correspondante",
+			"commandLoading":            "Chargement…",
+			"commandList":               "Commandes",
+			"breadcrumbsMore":           "Plus",
+			"emojiPicker":               "Sélecteur d’émojis",
+			"emojiSearch":               "Rechercher un émoji",
+			"emojiSearchPlaceholder":    "Rechercher un émoji…",
+			"emojiNoMatches":            "Aucun émoji correspondant",
+			"emojiCategories":           "Catégories d’émojis",
+			"emojiSkinTone":             "Teinte de peau",
+			"emojiSkinToneDefault":      "Teinte de peau par défaut",
+			"emojiSkinToneLight":        "Teinte de peau claire",
+			"emojiSkinToneMediumLight":  "Teinte de peau moyennement claire",
+			"emojiSkinToneMedium":       "Teinte de peau moyenne",
+			"emojiSkinToneMediumDark":   "Teinte de peau moyennement foncée",
+			"emojiSkinToneDark":         "Teinte de peau foncée",
+			"emojiCategoryRecent":       "Récemment utilisés",
+			"emojiCategorySmileys":      "Smileys et émotions",
+			"emojiCategoryPeople":       "Personnes et corps",
+			"emojiCategoryAnimals":      "Animaux et nature",
+			"emojiCategoryFood":         "Nourriture et boissons",
+			"emojiCategoryTravel":       "Voyages et lieux",
+			"emojiCategoryActivities":   "Activités",
+			"emojiCategoryObjects":      "Objets",
+			"emojiCategorySymbols":      "Symboles",
+			"emojiCategoryFlags":        "Drapeaux",
+		},
+		SortBy: func(column string) string {
+			return "Trier par " + column
+		},
+		DiffUnchangedLines: func(n int) string {
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(n)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(n)))
+				b.WriteString(" ligne inchangée")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(n)))
+				b.WriteString(" lignes inchangées")
+			}
+			return b.String()
+		},
+		CalendarMonth: func(hc string, d time.Time) string {
+			msgs := Messages{hc: hc}
+			return i18n.FormatDate(msgs.dated("fr"), d, i18n.DateOptions{Skeleton: "yMMMM"})
+		},
+		CalendarMonthName: func(hc string, d time.Time) string {
+			msgs := Messages{hc: hc}
+			return i18n.FormatDate(msgs.dated("fr"), d, i18n.DateOptions{Skeleton: "MMM"})
+		},
+		CalendarWeekday: func(hc string, d time.Time) string {
+			msgs := Messages{hc: hc}
+			return i18n.FormatDate(msgs.dated("fr"), d, i18n.DateOptions{Skeleton: "EEEEE"})
+		},
+		CalendarWeekdayName: func(hc string, d time.Time) string {
+			msgs := Messages{hc: hc}
+			return i18n.FormatDate(msgs.dated("fr"), d, i18n.DateOptions{Skeleton: "EEEE"})
+		},
+		CalendarDay: func(hc string, d time.Time) string {
+			msgs := Messages{hc: hc}
+			return i18n.FormatDate(msgs.dated("fr"), d, i18n.DateOptions{Skeleton: "yMMMMEEEEd"})
+		},
+		FlowLabel: func(nodes int, edges int) string {
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(nodes)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(nodes)))
+				b.WriteString(" nœud")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(nodes)))
+				b.WriteString(" nœuds")
+			}
+			b.WriteString(", ")
+			switch i18n.Cardinal("fr", float64(edges)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(edges)))
+				b.WriteString(" lien")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(edges)))
+				b.WriteString(" liens")
+			}
+			return b.String()
+		},
+		RatingValue: func(value string, max_ int) string {
+			return value + " étoiles sur " + i18n.FormatNumber("fr", float64(max_))
+		},
+		ListResults: func(n int) string {
+			var b strings.Builder
+			switch {
+			case n == 0:
+				b.WriteString("Aucun résultat")
+			default:
+				switch i18n.Cardinal("fr", float64(n)) {
+				case i18n.One:
+					b.WriteString(i18n.FormatNumber("fr", float64(n)))
+					b.WriteString(" résultat")
+				default:
+					b.WriteString(i18n.FormatNumber("fr", float64(n)))
+					b.WriteString(" résultats")
+				}
+			}
+			return b.String()
+		},
+	})
+	textviewlocales.Supply("fr", textviewlocales.Translation{
+		Texts: map[string]string{
+			"alertNote":      "Remarque",
+			"alertTip":       "Astuce",
+			"alertImportant": "Important",
+			"alertWarning":   "Avertissement",
+			"alertCaution":   "Attention",
+		},
+	})
+	desktoplocales.Supply("fr", desktoplocales.Translation{
+		Texts: map[string]string{
+			"edit":                           "Édition",
+			"window":                         "Fenêtre",
+			"about":                          "À propos",
+			"hide":                           "Masquer",
+			"hideOthers":                     "Masquer les autres",
+			"showAll":                        "Tout afficher",
+			"quit":                           "Quitter",
+			"undo":                           "Annuler",
+			"redo":                           "Rétablir",
+			"cut":                            "Couper",
+			"copy":                           "Copier",
+			"paste":                          "Coller",
+			"delete":                         "Supprimer",
+			"selectAll":                      "Tout sélectionner",
+			"minimize":                       "Réduire",
+			"zoom":                           "Agrandir",
+			"toggleFullScreen":               "Basculer en plein écran",
+			"enterFullScreen":                "Passer en plein écran",
+			"exitFullScreen":                 "Quitter le plein écran",
+			"close":                          "Fermer",
+			"cancel":                         "Annuler",
+			"scanCode":                       "Scanner un code",
+			"takePhoto":                      "Prendre une photo",
+			"guideDragHint":                  "Glisser",
+			"permissionAccessibility":        "Accessibilité",
+			"permissionDeviceControl":        "Contrôle de l’appareil et accès aux données",
+			"permissionScreenRecording":      "Enregistrement de l’écran",
+			"permissionScreenAudioRecording": "Enregistrement de l’écran et de l’audio système",
+			"permissionInputMonitoring":      "Surveillance de l’entrée",
+			"permissionFullDiskAccess":       "Accès complet au disque",
+			"permissionAppManagement":        "Gestion des apps",
+			"permissionDeveloperTools":       "Outils de développement",
+			"permissionBluetooth":            "Bluetooth",
+			"permissionMediaLibrary":         "Médias et Apple Music",
+			"authSessionDone":                "Vous pouvez fermer cette page et revenir à l’application.",
+			"pasteAndMatchStyle":             "Coller et adapter le style",
+			"startSpeaking":                  "Commencer la lecture vocale",
+			"stopSpeaking":                   "Arrêter la lecture vocale",
+			"bringAllToFront":                "Tout ramener au premier plan",
+			"checkForUpdates":                "Rechercher des mises à jour…",
+			"services":                       "Services",
+			"help":                           "Aide",
+			"roleLink":                       "lien",
+			"roleTab":                        "onglet",
+			"roleSearchBox":                  "champ de recherche",
+			"roleStatus":                     "état",
+			"roleMenu":                       "menu",
+			"roleMenuItem":                   "élément de menu",
+			"roleDialog":                     "boîte de dialogue",
+			"roleAlert":                      "alerte",
+			"roleTable":                      "tableau",
+			"roleGrid":                       "grille",
+			"roleRow":                        "ligne",
+			"roleColumnHeader":               "en-tête de colonne",
+			"roleCell":                       "cellule",
+			"roleTreeGrid":                   "grille arborescente",
+			"roleRowHeader":                  "en-tête de ligne",
+			"roleSpinButton":                 "bouton à incrément",
+			"roleListBox":                    "liste",
+			"roleOption":                     "option",
+			"roleComboBox":                   "liste déroulante",
+			"roleGroup":                      "groupe",
+			"roleRegion":                     "région",
+			"roleNavigation":                 "navigation",
+			"roleTree":                       "arborescence",
+			"roleTreeItem":                   "élément d’arborescence",
+			"roleToolbar":                    "barre d’outils",
+			"statePartiallyChecked":          "partiellement coché",
+			"stateExpanded":                  "développé",
+			"stateCollapsed":                 "réduit",
+			"statePressed":                   "enfoncé",
+			"stateBusy":                      "occupé",
+			"spokenSeparator":                ", ",
+			"keyEnter":                       "Entrée",
+			"keyEscape":                      "Échap",
+			"keyTab":                         "Tab",
+			"keyBackspace":                   "Retour arrière",
+			"keyDelete":                      "Suppr",
+			"keyHome":                        "Début",
+			"keyEnd":                         "Fin",
+			"keyPageUp":                      "Page préc.",
+			"keyPageDown":                    "Page suiv.",
+			"keySpace":                       "Espace",
+		},
+		AboutApp: func(app string) string {
+			return "À propos de " + app
+		},
+		HideApp: func(app string) string {
+			return "Masquer " + app
+		},
+		QuitApp: func(app string) string {
+			return "Quitter " + app
+		},
+		GuideDrag: func(app string, permission string) string {
+			return "Faites glisser " + app + " dans la liste ci-dessus pour autoriser " + permission + "."
+		},
+		RoleHeadingLevel: func(level string) string {
+			return "titre de niveau " + level
+		},
+		StateLevel: func(level string) string {
+			return "niveau " + level
+		},
+	})
+	mobilelocales.Supply("fr", mobilelocales.Translation{
+		Texts: map[string]string{
+			"tabBadgeNew":   "Nouveau",
+			"shareTooLarge": "C’est trop volumineux pour un seul partage. Partagez moins d’éléments ou des éléments plus petits.",
+			"shareDone":     "OK",
+			"shareCancel":   "Annuler",
+		},
+		ShareSaved: func(app string) string {
+			return "Enregistré. Ouvrez " + app + " pour continuer."
+		},
+		ShareFailed: func(app string) string {
+			return app + " n’a pas pu recevoir ceci. Essayez de le partager à nouveau."
+		},
+	})
+	updaterlocales.Supply("fr", updaterlocales.Translation{
+		Texts: map[string]string{
+			"update":             "Mettre à jour",
+			"later":              "Plus tard",
+			"upToDate":           "Vous êtes à jour",
+			"updateError":        "Impossible de rechercher des mises à jour",
+			"updateErrorMessage": "Une erreur est survenue lors de la recherche de mises à jour. Réessayez plus tard.",
+			"installError":       "Impossible d’installer la mise à jour",
+			"openPage":           "Ouvrir la page",
+			"ok":                 "OK",
+			"updateDevelopment":  "Ceci est une version de développement. Elle ne se met pas à jour.",
+			"updateChannel":      "Cette version est mise à jour par son canal de distribution, pas par l’application.",
+		},
+		UpdateAvailable: func(app string) string {
+			return "Une nouvelle version de " + app + " est disponible"
+		},
+		UpdateAvailableMessage: func(app string, version string, current string) string {
+			return app + " " + version + " est disponible. Vous avez la version " + current + "."
+		},
+		UpdateReadyMessage: func(app string) string {
+			return "Une nouvelle version de " + app + " est prête. Redémarrez pour l’utiliser."
+		},
+		UpToDateMessage: func(app string, version string) string {
+			return app + " " + version + " est la version la plus récente."
+		},
+		InstallErrorMessage: func(app string, version string) string {
+			return app + " " + version + " n’a pas pu être téléchargé ou installé. Vous pouvez le récupérer depuis sa page."
+		},
+		UpdateStore: func(store string) string {
+			return store + " a installé cette application et gère ses mises à jour."
+		},
+	})
 }
 
 // Messages say the messages in one language, their times in the hour
@@ -2408,3 +2711,11 @@ func ToastClose(cx *core.Scope) string { return textFor(cx, textToastClose) }
 
 // ToastClose is the package's ToastClose in the language of msgs.
 func (msgs Messages) ToastClose() string { return msgs.text(textToastClose) }
+
+// dated is lang with the hour cycle the user set, which times take.
+func (msgs Messages) dated(lang string) string {
+	if msgs.hc == "" {
+		return lang
+	}
+	return lang + "-u-hc-" + msgs.hc
+}
