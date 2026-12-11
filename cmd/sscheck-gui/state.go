@@ -60,9 +60,25 @@ type State struct {
 	// Page is the screen shown: import, config, results or summary.
 	Page *core.Signal[string]
 
+	// Theme is the theme the selectors show: the saved one, or the one just
+	// pressed while it is being saved.
+	Theme *core.Signal[string]
+	// Form is the configuration screen's edited copy of Saved.
+	Form *ConfigForm
+
 	// saved records a SaveConfig success, after which the initial load's
 	// answer, if it comes later, is stale.
 	saved bool
+	// queue holds the saves waiting for the one being written, in the order
+	// they were asked; writing says one is being written.
+	queue   []saveRequest
+	writing bool
+}
+
+// saveRequest is a SaveConfig call waiting its turn.
+type saveRequest struct {
+	c    config.Config
+	done func(error)
 }
 
 // NewState makes the shared state under cx and starts reading the config
@@ -85,7 +101,9 @@ func NewState(cx *core.Scope, d Deps) *State {
 		Failed:     core.NewSignal(cx, 0),
 		ScanAt:     core.NewSignal(cx, time.Time{}),
 		Page:       core.NewSignal(cx, pageImport),
+		Theme:      core.NewSignal(cx, config.Default().Theme),
 	}
+	s.Form = newConfigForm(cx, s)
 	path := d.ConfigPath
 	go func() {
 		c, err := config.Load(path)
@@ -105,21 +123,64 @@ func NewState(cx *core.Scope, d Deps) *State {
 
 // SaveConfig writes c to the config file off the engine, then, on the
 // engine, makes it Saved if the write succeeded and calls done (which may
-// be nil) with the write's error.
+// be nil) with the write's error. Saves are written one after the other in
+// the order they were asked, so the last one asked is what ends up on disk
+// and in Saved.
 func (s *State) SaveConfig(cx *core.Scope, c config.Config, done func(error)) { //nolint:gocritic // Config is passed by value as config.Save takes it
+	s.queue = append(s.queue, saveRequest{c: c, done: done})
+	if !s.writing {
+		s.writeNext(cx)
+	}
+}
+
+// writeNext starts writing the oldest waiting save, if any.
+func (s *State) writeNext(cx *core.Scope) {
+	if len(s.queue) == 0 {
+		s.writing = false
+		return
+	}
+	s.writing = true
+	req := s.queue[0]
+	s.queue = s.queue[1:]
 	path := s.Deps.ConfigPath
 	go func() {
-		err := config.Save(path, c)
+		err := config.Save(path, req.c)
 		cx.Post(func() {
 			if err == nil {
 				s.saved = true
-				s.Saved.Set(c)
+				s.LoadErr.Set("")
+				s.Saved.Set(req.c)
 			}
-			if done != nil {
-				done(err)
+			if req.done != nil {
+				req.done(err)
 			}
+			s.writeNext(cx)
 		})
 	}()
+}
+
+// SetTheme shows theme t at once and saves it, leaving the other fields of
+// the saved configuration as they are; if the save fails the saved theme
+// comes back and SaveErr says why.
+func (s *State) SetTheme(cx *core.Scope, t string) {
+	c := s.Saved.GetUntracked()
+	if c.Theme == t {
+		return
+	}
+	c.Theme = t
+	s.Theme.Set(t)
+	applyTheme(cx, t)
+	s.SaveConfig(cx, c, func(err error) {
+		if err != nil {
+			s.SaveErr.Set(err.Error())
+			// Not saved, so not applied: back to the saved theme.
+			saved := s.Saved.GetUntracked().Theme
+			s.Theme.Set(saved)
+			applyTheme(cx, saved)
+			return
+		}
+		s.SaveErr.Set("")
+	})
 }
 
 // configEqual compares configurations field by field, headers included.

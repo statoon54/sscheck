@@ -19,34 +19,13 @@ func NewRoot(d Deps) func(*core.Scope) core.Node {
 		s := NewState(cx, d)
 		// The theme shows from the first frame, then follows the saved choice.
 		applyTheme(cx, config.Default().Theme)
-		// theme is the selector's choice: the saved one, or the one just
-		// pressed while it is being saved.
-		theme := core.NewSignal(cx, config.Default().Theme)
+		theme := s.Theme
 		cx.Effect(func() {
 			t := s.Saved.Get().Theme
 			applyTheme(cx, t)
 			theme.Set(t)
 		})
-		setTheme := func(t string) {
-			c := s.Saved.GetUntracked()
-			if c.Theme == t {
-				return
-			}
-			c.Theme = t
-			theme.Set(t)
-			applyTheme(cx, t)
-			s.SaveConfig(cx, c, func(err error) {
-				if err != nil {
-					s.SaveErr.Set(err.Error())
-					// Not saved, so not applied: back to the saved theme.
-					saved := s.Saved.GetUntracked().Theme
-					theme.Set(saved)
-					applyTheme(cx, saved)
-					return
-				}
-				s.SaveErr.Set("")
-			})
-		}
+		setTheme := func(t string) { s.SetTheme(cx, t) }
 		open := core.NewSignal(cx, true)
 		return ui.SidebarShell{
 			TestID: "shell",
@@ -95,7 +74,8 @@ func brand(cx *core.Scope) core.Node {
 func navigation(cx *core.Scope, s *State) core.Node {
 	items := []ui.SidebarItem{
 		{ID: pageImport, Text: locales.NavImport(cx), Icon: lucide.Download, TestID: "nav-import"},
-		{ID: pageConfig, Text: locales.NavConfig(cx), Icon: lucide.Settings, TestID: "nav-config"},
+		{ID: pageConfig, Text: locales.NavConfig(cx), Icon: lucide.Settings, TestID: "nav-config",
+			Content: configNavContent(cx, s)},
 		{ID: pageResults, Text: locales.NavResults(cx), Icon: lucide.ListChecks, TestID: "nav-results"},
 		{ID: pageSummary, Text: locales.NavSummary(cx), Icon: lucide.ChartColumn, TestID: "nav-summary"},
 	}
@@ -162,4 +142,22 @@ func themeColor(cx *core.Scope, name string) core.Color {
 	p := cx.Palette()
 	c, _ := p.Color(name)
 	return c
+}
+
+// configNavContent is the Configuration entry's face: its icon and name,
+// and a dot while the form holds unsaved changes.
+func configNavContent(cx *core.Scope, s *State) core.Node {
+	colors := ui.ColorsOf(cx)
+	label := ui.Text("", 13, ui.Regular, colors.Text)
+	label.ContentFunc = func() string { return locales.NavConfig(cx) }
+	label.MaxLines, label.Style.FlexGrow, label.Style.FlexShrink = 1, 1, core.Shrink(1)
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1}, Children: []core.Node{
+		ui.Icon(lucide.Settings, 16, colors.Accent),
+		label,
+		core.Show{When: s.Form.Dirty.Get, Then: func(cx *core.Scope) core.Node {
+			return core.View{TestID: "nav-config-dirty", LabelFunc: func() string { return locales.CfgDirty(cx) },
+				Style:     core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, FlexShrink: core.NoShrink},
+				StyleFunc: func() core.Style { return core.Style{Background: colors.Accent()} }}
+		}},
+	}}
 }

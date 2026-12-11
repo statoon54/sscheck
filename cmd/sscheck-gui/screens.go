@@ -10,14 +10,6 @@ import (
 // The screens still placeholders, showing their title until their own
 // tasks fill them (the Import screen is in import.go).
 
-// ConfigScreen edits and saves the scan options.
-type ConfigScreen struct{ S *State }
-
-// Render shows the screen.
-func (ConfigScreen) Render(cx *core.Scope) core.Node {
-	return screenFrame(cx, func() string { return locales.NavConfig(cx) })
-}
-
 // ResultsScreen lists the last scan's results.
 type ResultsScreen struct{ S *State }
 

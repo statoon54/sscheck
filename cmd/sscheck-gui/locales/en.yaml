@@ -71,3 +71,50 @@ importScan:
 importReadError:
   message: "Couldn't read {name}: {reason}"
   description: Shown when a picked file cannot be read; the list is kept.
+themeSystem: System
+cfgExecution: Execution
+cfgConnection: Connection
+cfgRequest: Request
+cfgDisplay: Display
+cfgWorkers:
+  message: Workers
+  description: Configuration field, how many servers are scanned at once.
+cfgMethod:
+  message: HTTP method
+  description: Configuration field, the method of the requests.
+cfgTimeout:
+  message: Timeout (seconds)
+  description: Configuration field, how long a request may take.
+cfgPort:
+  message: Port
+  description: Configuration field, the port to connect to; empty for the default.
+cfgProxy:
+  message: Proxy
+  description: Configuration field, the URL of the proxy to go through.
+cfgFollow: Follow redirects
+cfgDisableSSL: Disable TLS verification
+cfgCookie: Cookie
+cfgHeaders: Custom headers
+cfgHeaderName: Header name
+cfgHeaderValue: Header value
+cfgHeaderAdd: Add a header
+cfgHeaderRemove:
+  message: "Remove header {n}"
+  description: Names the button that removes the nth custom header.
+cfgShowInfo: Information disclosure
+cfgShowCache: Cache headers
+cfgShowDeprecated: Deprecated headers
+cfgShowCookies: Cookies
+cfgShowCORS: CORS
+cfgSummary: Score table
+cfgTheme: Theme
+cfgPath:
+  message: "Configuration file: {path}"
+  description: Shows where the configuration is saved.
+cfgDirty: Unsaved changes
+cfgDefaults: Default values
+cfgSave: Save
+cfgSaved: Configuration saved
+cfgSaveError:
+  message: "Couldn't save the configuration: {reason}"
+  description: Shown when writing the configuration file fails; the saved configuration is unchanged.

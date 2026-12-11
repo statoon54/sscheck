@@ -25,3 +25,34 @@ importRemove: Retirer {target}
 importCount: "{count, plural, one {# serveur} other {# serveurs}} · {duplicates, plural, one {# doublon ignoré} other {# doublons ignorés}}"
 importScan: "{count, plural, one {Analyser # serveur} other {Analyser # serveurs}}"
 importReadError: "Impossible de lire {name} : {reason}"
+themeSystem: Système
+cfgExecution: Exécution
+cfgConnection: Connexion
+cfgRequest: Requête
+cfgDisplay: Affichage
+cfgWorkers: Workers
+cfgMethod: Méthode HTTP
+cfgTimeout: Délai (secondes)
+cfgPort: Port
+cfgProxy: Proxy
+cfgFollow: Suivre les redirections
+cfgDisableSSL: Désactiver la vérification TLS
+cfgCookie: Cookie
+cfgHeaders: En-têtes personnalisés
+cfgHeaderName: Nom de l'en-tête
+cfgHeaderValue: Valeur de l'en-tête
+cfgHeaderAdd: Ajouter un en-tête
+cfgHeaderRemove: "Retirer l'en-tête {n}"
+cfgShowInfo: Divulgation d'informations
+cfgShowCache: En-têtes de cache
+cfgShowDeprecated: En-têtes obsolètes
+cfgShowCookies: Cookies
+cfgShowCORS: CORS
+cfgSummary: Tableau des scores
+cfgTheme: Thème
+cfgPath: "Fichier de configuration : {path}"
+cfgDirty: Modifications non enregistrées
+cfgDefaults: Valeurs par défaut
+cfgSave: Enregistrer
+cfgSaved: Configuration enregistrée
+cfgSaveError: "Impossible d'enregistrer la configuration : {reason}"

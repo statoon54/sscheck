@@ -53,6 +53,9 @@ var Parameters = map[string][]string{
 	"ImportCount":     {"count", "duplicates"},
 	"ImportScan":      {"count"},
 	"ImportReadError": {"name", "reason"},
+	"CfgHeaderRemove": {"n"},
+	"CfgPath":         {"path"},
+	"CfgSaveError":    {"reason"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -68,6 +71,9 @@ type Translation struct {
 	ImportCount     func(count int, duplicates int) string
 	ImportScan      func(count int) string
 	ImportReadError func(name string, reason string) string
+	CfgHeaderRemove func(n string) string
+	CfgPath         func(path string) string
+	CfgSaveError    func(reason string) string
 }
 
 var supplied = map[string]Translation{}
@@ -94,6 +100,34 @@ const (
 	textImportPasteAdd
 	textImportListLabel
 	textImportEmpty
+	textThemeSystem
+	textCfgExecution
+	textCfgConnection
+	textCfgRequest
+	textCfgDisplay
+	textCfgWorkers
+	textCfgMethod
+	textCfgTimeout
+	textCfgPort
+	textCfgProxy
+	textCfgFollow
+	textCfgDisableSSL
+	textCfgCookie
+	textCfgHeaders
+	textCfgHeaderName
+	textCfgHeaderValue
+	textCfgHeaderAdd
+	textCfgShowInfo
+	textCfgShowCache
+	textCfgShowDeprecated
+	textCfgShowCookies
+	textCfgShowCORS
+	textCfgSummary
+	textCfgTheme
+	textCfgDirty
+	textCfgDefaults
+	textCfgSave
+	textCfgSaved
 	numTexts
 )
 
@@ -120,20 +154,50 @@ var keyOfText = [numTexts]string{
 	"importPasteAdd",
 	"importListLabel",
 	"importEmpty",
+	"themeSystem",
+	"cfgExecution",
+	"cfgConnection",
+	"cfgRequest",
+	"cfgDisplay",
+	"cfgWorkers",
+	"cfgMethod",
+	"cfgTimeout",
+	"cfgPort",
+	"cfgProxy",
+	"cfgFollow",
+	"cfgDisableSSL",
+	"cfgCookie",
+	"cfgHeaders",
+	"cfgHeaderName",
+	"cfgHeaderValue",
+	"cfgHeaderAdd",
+	"cfgShowInfo",
+	"cfgShowCache",
+	"cfgShowDeprecated",
+	"cfgShowCookies",
+	"cfgShowCORS",
+	"cfgSummary",
+	"cfgTheme",
+	"cfgDirty",
+	"cfgDefaults",
+	"cfgSave",
+	"cfgSaved",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration saved",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
-		20, 15, 15, 15,
+		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
+		6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4, 19,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistrée",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
-		21, 19, 20, 29,
+		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
+		6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11, 26,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -220,6 +284,15 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportReadError != nil {
 		s.ImportReadError = t.ImportReadError
+	}
+	if t.CfgHeaderRemove != nil {
+		s.CfgHeaderRemove = t.CfgHeaderRemove
+	}
+	if t.CfgPath != nil {
+		s.CfgPath = t.CfgPath
+	}
+	if t.CfgSaveError != nil {
+		s.CfgSaveError = t.CfgSaveError
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -664,6 +737,284 @@ func (msgs Messages) ImportReadError(name string, reason string) string {
 			return "Couldn't read " + msgs.arg(name) + ": " + msgs.arg(reason)
 		case "fr":
 			return "Impossible de lire " + name + " : " + reason
+		}
+	}
+}
+
+// ThemeSystem says "System"
+// in the language the app shows under cx.
+func ThemeSystem(cx *core.Scope) string { return textFor(cx, textThemeSystem) }
+
+// ThemeSystem is the package's ThemeSystem in the language of msgs.
+func (msgs Messages) ThemeSystem() string { return msgs.text(textThemeSystem) }
+
+// CfgExecution says "Execution"
+// in the language the app shows under cx.
+func CfgExecution(cx *core.Scope) string { return textFor(cx, textCfgExecution) }
+
+// CfgExecution is the package's CfgExecution in the language of msgs.
+func (msgs Messages) CfgExecution() string { return msgs.text(textCfgExecution) }
+
+// CfgConnection says "Connection"
+// in the language the app shows under cx.
+func CfgConnection(cx *core.Scope) string { return textFor(cx, textCfgConnection) }
+
+// CfgConnection is the package's CfgConnection in the language of msgs.
+func (msgs Messages) CfgConnection() string { return msgs.text(textCfgConnection) }
+
+// CfgRequest says "Request"
+// in the language the app shows under cx.
+func CfgRequest(cx *core.Scope) string { return textFor(cx, textCfgRequest) }
+
+// CfgRequest is the package's CfgRequest in the language of msgs.
+func (msgs Messages) CfgRequest() string { return msgs.text(textCfgRequest) }
+
+// CfgDisplay says "Display"
+// in the language the app shows under cx.
+func CfgDisplay(cx *core.Scope) string { return textFor(cx, textCfgDisplay) }
+
+// CfgDisplay is the package's CfgDisplay in the language of msgs.
+func (msgs Messages) CfgDisplay() string { return msgs.text(textCfgDisplay) }
+
+// CfgWorkers says "Workers"
+// in the language the app shows under cx.
+//
+// Configuration field, how many servers are scanned at once.
+func CfgWorkers(cx *core.Scope) string { return textFor(cx, textCfgWorkers) }
+
+// CfgWorkers is the package's CfgWorkers in the language of msgs.
+func (msgs Messages) CfgWorkers() string { return msgs.text(textCfgWorkers) }
+
+// CfgMethod says "HTTP method"
+// in the language the app shows under cx.
+//
+// Configuration field, the method of the requests.
+func CfgMethod(cx *core.Scope) string { return textFor(cx, textCfgMethod) }
+
+// CfgMethod is the package's CfgMethod in the language of msgs.
+func (msgs Messages) CfgMethod() string { return msgs.text(textCfgMethod) }
+
+// CfgTimeout says "Timeout (seconds)"
+// in the language the app shows under cx.
+//
+// Configuration field, how long a request may take.
+func CfgTimeout(cx *core.Scope) string { return textFor(cx, textCfgTimeout) }
+
+// CfgTimeout is the package's CfgTimeout in the language of msgs.
+func (msgs Messages) CfgTimeout() string { return msgs.text(textCfgTimeout) }
+
+// CfgPort says "Port"
+// in the language the app shows under cx.
+//
+// Configuration field, the port to connect to; empty for the default.
+func CfgPort(cx *core.Scope) string { return textFor(cx, textCfgPort) }
+
+// CfgPort is the package's CfgPort in the language of msgs.
+func (msgs Messages) CfgPort() string { return msgs.text(textCfgPort) }
+
+// CfgProxy says "Proxy"
+// in the language the app shows under cx.
+//
+// Configuration field, the URL of the proxy to go through.
+func CfgProxy(cx *core.Scope) string { return textFor(cx, textCfgProxy) }
+
+// CfgProxy is the package's CfgProxy in the language of msgs.
+func (msgs Messages) CfgProxy() string { return msgs.text(textCfgProxy) }
+
+// CfgFollow says "Follow redirects"
+// in the language the app shows under cx.
+func CfgFollow(cx *core.Scope) string { return textFor(cx, textCfgFollow) }
+
+// CfgFollow is the package's CfgFollow in the language of msgs.
+func (msgs Messages) CfgFollow() string { return msgs.text(textCfgFollow) }
+
+// CfgDisableSSL says "Disable TLS verification"
+// in the language the app shows under cx.
+func CfgDisableSSL(cx *core.Scope) string { return textFor(cx, textCfgDisableSSL) }
+
+// CfgDisableSSL is the package's CfgDisableSSL in the language of msgs.
+func (msgs Messages) CfgDisableSSL() string { return msgs.text(textCfgDisableSSL) }
+
+// CfgCookie says "Cookie"
+// in the language the app shows under cx.
+func CfgCookie(cx *core.Scope) string { return textFor(cx, textCfgCookie) }
+
+// CfgCookie is the package's CfgCookie in the language of msgs.
+func (msgs Messages) CfgCookie() string { return msgs.text(textCfgCookie) }
+
+// CfgHeaders says "Custom headers"
+// in the language the app shows under cx.
+func CfgHeaders(cx *core.Scope) string { return textFor(cx, textCfgHeaders) }
+
+// CfgHeaders is the package's CfgHeaders in the language of msgs.
+func (msgs Messages) CfgHeaders() string { return msgs.text(textCfgHeaders) }
+
+// CfgHeaderName says "Header name"
+// in the language the app shows under cx.
+func CfgHeaderName(cx *core.Scope) string { return textFor(cx, textCfgHeaderName) }
+
+// CfgHeaderName is the package's CfgHeaderName in the language of msgs.
+func (msgs Messages) CfgHeaderName() string { return msgs.text(textCfgHeaderName) }
+
+// CfgHeaderValue says "Header value"
+// in the language the app shows under cx.
+func CfgHeaderValue(cx *core.Scope) string { return textFor(cx, textCfgHeaderValue) }
+
+// CfgHeaderValue is the package's CfgHeaderValue in the language of msgs.
+func (msgs Messages) CfgHeaderValue() string { return msgs.text(textCfgHeaderValue) }
+
+// CfgHeaderAdd says "Add a header"
+// in the language the app shows under cx.
+func CfgHeaderAdd(cx *core.Scope) string { return textFor(cx, textCfgHeaderAdd) }
+
+// CfgHeaderAdd is the package's CfgHeaderAdd in the language of msgs.
+func (msgs Messages) CfgHeaderAdd() string { return msgs.text(textCfgHeaderAdd) }
+
+// CfgHeaderRemove says "Remove header {n}"
+// in the language the app shows under cx.
+//
+// Names the button that removes the nth custom header.
+func CfgHeaderRemove(cx *core.Scope, n string) string { return For(cx).CfgHeaderRemove(n) }
+
+// CfgHeaderRemove is the package's CfgHeaderRemove in the language of msgs.
+func (msgs Messages) CfgHeaderRemove(n string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CfgHeaderRemove(n))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CfgHeaderRemove; f != nil {
+			return f(n)
+		}
+		switch lang {
+		case "", "en":
+			return "Remove header " + msgs.arg(n)
+		case "fr":
+			return "Retirer l'en-tête " + n
+		}
+	}
+}
+
+// CfgShowInfo says "Information disclosure"
+// in the language the app shows under cx.
+func CfgShowInfo(cx *core.Scope) string { return textFor(cx, textCfgShowInfo) }
+
+// CfgShowInfo is the package's CfgShowInfo in the language of msgs.
+func (msgs Messages) CfgShowInfo() string { return msgs.text(textCfgShowInfo) }
+
+// CfgShowCache says "Cache headers"
+// in the language the app shows under cx.
+func CfgShowCache(cx *core.Scope) string { return textFor(cx, textCfgShowCache) }
+
+// CfgShowCache is the package's CfgShowCache in the language of msgs.
+func (msgs Messages) CfgShowCache() string { return msgs.text(textCfgShowCache) }
+
+// CfgShowDeprecated says "Deprecated headers"
+// in the language the app shows under cx.
+func CfgShowDeprecated(cx *core.Scope) string { return textFor(cx, textCfgShowDeprecated) }
+
+// CfgShowDeprecated is the package's CfgShowDeprecated in the language of msgs.
+func (msgs Messages) CfgShowDeprecated() string { return msgs.text(textCfgShowDeprecated) }
+
+// CfgShowCookies says "Cookies"
+// in the language the app shows under cx.
+func CfgShowCookies(cx *core.Scope) string { return textFor(cx, textCfgShowCookies) }
+
+// CfgShowCookies is the package's CfgShowCookies in the language of msgs.
+func (msgs Messages) CfgShowCookies() string { return msgs.text(textCfgShowCookies) }
+
+// CfgShowCORS says "CORS"
+// in the language the app shows under cx.
+func CfgShowCORS(cx *core.Scope) string { return textFor(cx, textCfgShowCORS) }
+
+// CfgShowCORS is the package's CfgShowCORS in the language of msgs.
+func (msgs Messages) CfgShowCORS() string { return msgs.text(textCfgShowCORS) }
+
+// CfgSummary says "Score table"
+// in the language the app shows under cx.
+func CfgSummary(cx *core.Scope) string { return textFor(cx, textCfgSummary) }
+
+// CfgSummary is the package's CfgSummary in the language of msgs.
+func (msgs Messages) CfgSummary() string { return msgs.text(textCfgSummary) }
+
+// CfgTheme says "Theme"
+// in the language the app shows under cx.
+func CfgTheme(cx *core.Scope) string { return textFor(cx, textCfgTheme) }
+
+// CfgTheme is the package's CfgTheme in the language of msgs.
+func (msgs Messages) CfgTheme() string { return msgs.text(textCfgTheme) }
+
+// CfgPath says "Configuration file: {path}"
+// in the language the app shows under cx.
+//
+// Shows where the configuration is saved.
+func CfgPath(cx *core.Scope, path string) string { return For(cx).CfgPath(path) }
+
+// CfgPath is the package's CfgPath in the language of msgs.
+func (msgs Messages) CfgPath(path string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CfgPath(path))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CfgPath; f != nil {
+			return f(path)
+		}
+		switch lang {
+		case "", "en":
+			return "Configuration file: " + msgs.arg(path)
+		case "fr":
+			return "Fichier de configuration : " + path
+		}
+	}
+}
+
+// CfgDirty says "Unsaved changes"
+// in the language the app shows under cx.
+func CfgDirty(cx *core.Scope) string { return textFor(cx, textCfgDirty) }
+
+// CfgDirty is the package's CfgDirty in the language of msgs.
+func (msgs Messages) CfgDirty() string { return msgs.text(textCfgDirty) }
+
+// CfgDefaults says "Default values"
+// in the language the app shows under cx.
+func CfgDefaults(cx *core.Scope) string { return textFor(cx, textCfgDefaults) }
+
+// CfgDefaults is the package's CfgDefaults in the language of msgs.
+func (msgs Messages) CfgDefaults() string { return msgs.text(textCfgDefaults) }
+
+// CfgSave says "Save"
+// in the language the app shows under cx.
+func CfgSave(cx *core.Scope) string { return textFor(cx, textCfgSave) }
+
+// CfgSave is the package's CfgSave in the language of msgs.
+func (msgs Messages) CfgSave() string { return msgs.text(textCfgSave) }
+
+// CfgSaved says "Configuration saved"
+// in the language the app shows under cx.
+func CfgSaved(cx *core.Scope) string { return textFor(cx, textCfgSaved) }
+
+// CfgSaved is the package's CfgSaved in the language of msgs.
+func (msgs Messages) CfgSaved() string { return msgs.text(textCfgSaved) }
+
+// CfgSaveError says "Couldn't save the configuration: {reason}"
+// in the language the app shows under cx.
+//
+// Shown when writing the configuration file fails; the saved configuration is unchanged.
+func CfgSaveError(cx *core.Scope, reason string) string { return For(cx).CfgSaveError(reason) }
+
+// CfgSaveError is the package's CfgSaveError in the language of msgs.
+func (msgs Messages) CfgSaveError(reason string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.CfgSaveError(reason))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].CfgSaveError; f != nil {
+			return f(reason)
+		}
+		switch lang {
+		case "", "en":
+			return "Couldn't save the configuration: " + msgs.arg(reason)
+		case "fr":
+			return "Impossible d'enregistrer la configuration : " + reason
 		}
 	}
 }
