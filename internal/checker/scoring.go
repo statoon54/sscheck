@@ -512,3 +512,8 @@ func isExternalScript(src, baseURL string) bool {
 	// Compare hosts
 	return baseURLParsed.Host != srcParsed.Host
 }
+
+// Grade converts a numeric score to its Mozilla Observatory letter grade.
+func Grade(score int) string {
+	return scoreToGrade(score)
+}
