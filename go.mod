@@ -10,6 +10,7 @@ require (
 	github.com/gookit/color v1.6.3
 	github.com/jedib0t/go-pretty/v6 v6.9.3
 	github.com/spf13/cobra v1.10.2
+	go.yaml.in/yaml/v3 v3.0.6
 )
 
 require (
