@@ -18,16 +18,23 @@ import (
 // detailWidth is the detail panel's width.
 const detailWidth = 330
 
-// Widths of the results table's columns. The Missing column, the last,
-// takes the room the others leave, at least minMissingWidth, so that every
-// column shows in the table without scrolling sideways.
+// Widths of the results table's columns. The Site column, the first,
+// takes the room the others leave, at least minSiteWidth, so that long
+// addresses show whole in a wide window and every column shows in the table
+// without scrolling sideways. Missing holds a count or a failed site's error,
+// cut with an ellipsis and whole in its tooltip.
 const (
-	siteWidth       = 150
-	statusWidth     = 64
-	scoreWidth      = 60
-	gradeWidth      = 64
-	minMissingWidth = 90
+	minSiteWidth = 150
+	statusWidth  = 64
+	scoreWidth   = 60
+	gradeWidth   = 64
+	missingWidth = 130
 )
+
+// siteColumnWidth is the Site column's width in a table width wide.
+func siteColumnWidth(width core.Points) core.Points {
+	return max(core.Points(minSiteWidth), width-(statusWidth+scoreWidth+gradeWidth+missingWidth))
+}
 
 // Keys of the results table's columns.
 const (
@@ -229,16 +236,15 @@ func resultsTable(cx *core.Scope, s *State) core.Node {
 	}
 }
 
-// resultColumns are the table's columns in a table width wide, the last
+// resultColumns are the table's columns in a table width wide, the first
 // taking the room the others leave.
 func resultColumns(cx *core.Scope, width core.Points) []datatable.Column {
-	missing := max(core.Points(minMissingWidth), width-(siteWidth+statusWidth+scoreWidth+gradeWidth))
 	return []datatable.Column{
-		{Key: colSite, Title: locales.ResColSite(cx), Width: siteWidth, Align: columnAlign(colSite)},
+		{Key: colSite, Title: locales.ResColSite(cx), Width: siteColumnWidth(width), Align: columnAlign(colSite)},
 		{Key: colStatus, Title: locales.ResColStatus(cx), Width: statusWidth, Align: columnAlign(colStatus)},
 		{Key: colScore, Title: locales.ResColScore(cx), Width: scoreWidth, Align: columnAlign(colScore)},
 		{Key: colGrade, Title: locales.ResColGrade(cx), Width: gradeWidth, Align: columnAlign(colGrade)},
-		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missing, Align: columnAlign(colMissing)},
+		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missingWidth, Align: columnAlign(colMissing)},
 	}
 }
 

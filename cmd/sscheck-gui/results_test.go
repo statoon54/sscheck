@@ -354,3 +354,21 @@ func TestResultsTableFits(t *testing.T) {
 		t.Errorf("error cell tooltip = %q, want the whole error", cell.Props.Description)
 	}
 }
+
+// TestSiteColumnTakesTheRoom checks that the Site column, not Missing,
+// grows with the table, so long addresses show whole in a wide window.
+func TestSiteColumnTakesTheRoom(t *testing.T) {
+	fixed := core.Points(statusWidth + scoreWidth + gradeWidth + missingWidth)
+	for _, width := range []core.Points{400, 1400} {
+		site := siteColumnWidth(width)
+		if site < minSiteWidth {
+			t.Errorf("width %v: Site = %v, below its minimum %v", width, site, minSiteWidth)
+		}
+		if width >= minSiteWidth+fixed && site+fixed != width {
+			t.Errorf("width %v: columns total %v, want the table's width", width, site+fixed)
+		}
+	}
+	if site := siteColumnWidth(1400); site <= missingWidth {
+		t.Errorf("in a wide table Site (%v) should be wider than Missing (%v)", site, missingWidth)
+	}
+}
