@@ -395,9 +395,9 @@ func TestNormalizeURL(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			result := normalizeURL(tt.input)
+			result := NormalizeURL(tt.input)
 			if result != tt.expected {
-				t.Errorf("normalizeURL(%s) = %s, want %s", tt.input, result, tt.expected)
+				t.Errorf("NormalizeURL(%s) = %s, want %s", tt.input, result, tt.expected)
 			}
 		})
 	}

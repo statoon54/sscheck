@@ -20,7 +20,8 @@ importPasteLabel: Coller des serveurs
 importPastePlaceholder: Un serveur par ligne, # pour les commentaires
 importPasteAdd: Ajouter à la liste
 importListLabel: Serveurs à analyser
-importEmpty: Aucun serveur pour le moment.
+importEmpty: Ouvrez un fichier .txt ou collez des adresses à gauche.
+importSchemeAuto: "{scheme} : aucun schéma indiqué, {lower} sera utilisé"
 importRemove: Retirer {target}
 importCount: "{count, plural, one {# serveur} other {# serveurs}} · {duplicates, plural, one {# doublon ignoré} other {# doublons ignorés}}"
 importScan: "{count, plural, one {Analyser # serveur} other {Analyser # serveurs}}"
@@ -82,7 +83,9 @@ resEmpty: "Aucune analyse — importez des serveurs"
 resNoSelection: "Sélectionnez un site pour voir son détail."
 resDetailLabel: "Détail du site"
 resTableLabel: "Résultats de l'analyse"
-resUrlStatus: "{url} · {status}"
+resStatus: "· {status}"
+openError: "Impossible d'ouvrir {url} dans le navigateur."
+openSite: "Ouvrir {url} dans le navigateur"
 resPoints: "{score, plural, one {# point} other {# points}}"
 resPresent: "Présents"
 resMissingTitle: "Manquants"

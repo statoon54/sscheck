@@ -235,7 +235,7 @@ func (c *Checker) Check(target string) *Result {
 	}
 
 	// Normalize target URL
-	target = normalizeURL(target)
+	target = NormalizeURL(target)
 
 	// Append custom port if specified
 	if c.opts.Port != "" {
@@ -407,9 +407,9 @@ func (c *Checker) Check(target string) *Result {
 	return result
 }
 
-// normalizeURL ensures the target has a protocol. The scheme is matched
+// NormalizeURL ensures the target has a protocol. The scheme is matched
 // case-insensitively and written in lower case ("Https://x" → "https://x").
-func normalizeURL(target string) string {
+func NormalizeURL(target string) string {
 	if scheme, rest, ok := strings.Cut(target, "://"); ok {
 		if s := strings.ToLower(scheme); s == "http" || s == "https" {
 			return s + "://" + rest

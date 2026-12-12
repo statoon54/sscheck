@@ -352,6 +352,7 @@ var Parameters = map[string][]string{
 	"ConfigSummary":      {"workers", "method", "timeout"},
 	"ConfigLoadError":    {"path", "reason"},
 	"ThemeSaveError":     {"reason"},
+	"ImportSchemeAuto":   {"scheme", "lower"},
 	"ImportRemove":       {"target"},
 	"ImportCount":        {"count", "duplicates"},
 	"ImportScan":         {"count"},
@@ -364,7 +365,9 @@ var Parameters = map[string][]string{
 	"ResProgressDone":    {"done", "total"},
 	"ResCounts":          {"ok", "failed"},
 	"ResAverage":         {"count", "score"},
-	"ResUrlStatus":       {"url", "status"},
+	"ResStatus":          {"status"},
+	"OpenError":          {"url"},
+	"OpenSite":           {"url"},
 	"ResPoints":          {"score"},
 	"ResRuleNotApplied":  {"description"},
 	"ResSameSite":        {"value"},
@@ -395,6 +398,7 @@ type Translation struct {
 	ConfigSummary      func(workers int, method string, timeout int) string
 	ConfigLoadError    func(path string, reason string) string
 	ThemeSaveError     func(reason string) string
+	ImportSchemeAuto   func(scheme string, lower string) string
 	ImportRemove       func(target string) string
 	ImportCount        func(count int, duplicates int) string
 	ImportScan         func(count int) string
@@ -407,7 +411,9 @@ type Translation struct {
 	ResProgressDone    func(done int, total int) string
 	ResCounts          func(ok int, failed int) string
 	ResAverage         func(count int, score int) string
-	ResUrlStatus       func(url string, status string) string
+	ResStatus          func(status string) string
+	OpenError          func(url string) string
+	OpenSite           func(url string) string
 	ResPoints          func(score int) string
 	ResRuleNotApplied  func(description string) string
 	ResSameSite        func(value string) string
@@ -652,10 +658,10 @@ var keyOfText = [numTexts]string{
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
-		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
+		20, 15, 15, 48, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
 		6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4, 19,
 		25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5, 7,
 		5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6, 10,
@@ -664,10 +670,10 @@ var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRes
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
-		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
+		21, 19, 20, 56, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
 		6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11, 26,
 		14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4, 9,
 		6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6, 11,
@@ -748,6 +754,9 @@ func Supply(lang string, t Translation) {
 	if t.ThemeSaveError != nil {
 		s.ThemeSaveError = t.ThemeSaveError
 	}
+	if t.ImportSchemeAuto != nil {
+		s.ImportSchemeAuto = t.ImportSchemeAuto
+	}
 	if t.ImportRemove != nil {
 		s.ImportRemove = t.ImportRemove
 	}
@@ -784,8 +793,14 @@ func Supply(lang string, t Translation) {
 	if t.ResAverage != nil {
 		s.ResAverage = t.ResAverage
 	}
-	if t.ResUrlStatus != nil {
-		s.ResUrlStatus = t.ResUrlStatus
+	if t.ResStatus != nil {
+		s.ResStatus = t.ResStatus
+	}
+	if t.OpenError != nil {
+		s.OpenError = t.OpenError
+	}
+	if t.OpenSite != nil {
+		s.OpenSite = t.OpenSite
 	}
 	if t.ResPoints != nil {
 		s.ResPoints = t.ResPoints
@@ -1124,14 +1139,40 @@ func ImportListLabel(cx *core.Scope) string { return textFor(cx, textImportListL
 // ImportListLabel is the package's ImportListLabel in the language of msgs.
 func (msgs Messages) ImportListLabel() string { return msgs.text(textImportListLabel) }
 
-// ImportEmpty says "No servers yet."
+// ImportEmpty says "Open a .txt file or paste addresses on the left."
 // in the language the app shows under cx.
 //
-// Shown in place of the list when it is empty.
+// Shown, under an icon, in place of the list of servers while it is empty.
 func ImportEmpty(cx *core.Scope) string { return textFor(cx, textImportEmpty) }
 
 // ImportEmpty is the package's ImportEmpty in the language of msgs.
 func (msgs Messages) ImportEmpty() string { return msgs.text(textImportEmpty) }
+
+// ImportSchemeAuto says "{scheme}: no scheme given, {lower} is used"
+// in the language the app shows under cx.
+//
+// Tooltip and name of the scheme badge of a server typed without http:// or https://; scheme is HTTP or HTTPS, lower the same in lower case.
+func ImportSchemeAuto(cx *core.Scope, scheme string, lower string) string {
+	return For(cx).ImportSchemeAuto(scheme, lower)
+}
+
+// ImportSchemeAuto is the package's ImportSchemeAuto in the language of msgs.
+func (msgs Messages) ImportSchemeAuto(scheme string, lower string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportSchemeAuto(scheme, lower))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportSchemeAuto; f != nil {
+			return f(scheme, lower)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(scheme) + ": no scheme given, " + msgs.arg(lower) + " is used"
+		case "fr":
+			return scheme + " : aucun schéma indiqué, " + lower + " sera utilisé"
+		}
+	}
+}
 
 // ImportRemove says "Remove {target}"
 // in the language the app shows under cx.
@@ -1942,28 +1983,74 @@ func ResTableLabel(cx *core.Scope) string { return textFor(cx, textResTableLabel
 // ResTableLabel is the package's ResTableLabel in the language of msgs.
 func (msgs Messages) ResTableLabel() string { return msgs.text(textResTableLabel) }
 
-// ResUrlStatus says "{url} · {status}"
+// ResStatus says "· {status}"
 // in the language the app shows under cx.
 //
-// Under the site's name: its effective URL and HTTP status.
-func ResUrlStatus(cx *core.Scope, url string, status string) string {
-	return For(cx).ResUrlStatus(url, status)
-}
+// After the site's link in its detail: the HTTP status of the answer.
+func ResStatus(cx *core.Scope, status string) string { return For(cx).ResStatus(status) }
 
-// ResUrlStatus is the package's ResUrlStatus in the language of msgs.
-func (msgs Messages) ResUrlStatus(url string, status string) string {
+// ResStatus is the package's ResStatus in the language of msgs.
+func (msgs Messages) ResStatus(status string) string {
 	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResUrlStatus(url, status))
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResStatus(status))
 	}
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].ResUrlStatus; f != nil {
-			return f(url, status)
+		if f := supplied[lang].ResStatus; f != nil {
+			return f(status)
 		}
 		switch lang {
 		case "", "en":
-			return msgs.arg(url) + " · " + msgs.arg(status)
+			return "· " + msgs.arg(status)
 		case "fr":
-			return url + " · " + status
+			return "· " + status
+		}
+	}
+}
+
+// OpenError says "Could not open {url} in the browser."
+// in the language the app shows under cx.
+//
+// Toast shown when the system could not open a site's address.
+func OpenError(cx *core.Scope, url string) string { return For(cx).OpenError(url) }
+
+// OpenError is the package's OpenError in the language of msgs.
+func (msgs Messages) OpenError(url string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.OpenError(url))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].OpenError; f != nil {
+			return f(url)
+		}
+		switch lang {
+		case "", "en":
+			return "Could not open " + msgs.arg(url) + " in the browser."
+		case "fr":
+			return "Impossible d'ouvrir " + url + " dans le navigateur."
+		}
+	}
+}
+
+// OpenSite says "Open {url} in the browser"
+// in the language the app shows under cx.
+//
+// Names a site's link for assistive technology.
+func OpenSite(cx *core.Scope, url string) string { return For(cx).OpenSite(url) }
+
+// OpenSite is the package's OpenSite in the language of msgs.
+func (msgs Messages) OpenSite(url string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.OpenSite(url))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].OpenSite; f != nil {
+			return f(url)
+		}
+		switch lang {
+		case "", "en":
+			return "Open " + msgs.arg(url) + " in the browser"
+		case "fr":
+			return "Ouvrir " + url + " dans le navigateur"
 		}
 	}
 }

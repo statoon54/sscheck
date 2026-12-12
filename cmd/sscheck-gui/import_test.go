@@ -125,7 +125,9 @@ func TestReadTargetFiles(t *testing.T) {
 func TestPasteNormalizesAndRejectsInvalid(t *testing.T) {
 	app := start(t, tempConfig(t))
 	paste(app, "Https://www.univ-lille.fr\nhttps//bad.example\nftp://x.org\nb.com")
-	app.Find("text:https://www.univ-lille.fr")
+	// The list shows the scheme as a badge; the whole target is the tooltip.
+	app.Hover("id:host-0")
+	app.WaitFor("text:https://www.univ-lille.fr", time.Second)
 	if got := len(app.Query("text:Https://www.univ-lille.fr")); got != 0 {
 		t.Errorf("scheme not lower-cased")
 	}
@@ -159,4 +161,71 @@ func TestOpenFileRejectsInvalid(t *testing.T) {
 	if got := count(app); got != "1 server · 0 duplicates ignored" {
 		t.Errorf("count = %q", got)
 	}
+}
+
+func TestSplitTarget(t *testing.T) {
+	for _, tt := range []struct {
+		in                 string
+		scheme, host, rest string
+		explicit           bool
+	}{
+		{"example.com", "https", "example.com", "", false},
+		{"HTTP://example.com/a?b=1", "http", "example.com", "/a?b=1", true},
+		{"https://example.com:8443/x", "https", "example.com", ":8443/x", true},
+		{"10.0.0.1", "http", "10.0.0.1", "", false},
+		{"10.0.0.1:8080", "https", "10.0.0.1", ":8080", false},
+		{"[::1]:80/p", "https", "[::1]", ":80/p", false},
+		{"example.com/path", "https", "example.com", "/path", false},
+	} {
+		scheme, host, rest, explicit := splitTarget(tt.in)
+		if scheme != tt.scheme || host != tt.host || rest != tt.rest || explicit != tt.explicit {
+			t.Errorf("splitTarget(%q) = %q %q %q %v, want %q %q %q %v", tt.in, scheme, host, rest, explicit,
+				tt.scheme, tt.host, tt.rest, tt.explicit)
+		}
+	}
+}
+
+func TestTargetRowsShowSchemeAndHost(t *testing.T) {
+	app := start(t, tempConfig(t))
+	if !app.Exists("id:target-empty") {
+		t.Fatal("no empty state")
+	}
+	paste(app, "a.com\nhttp://b.com\nhttps://c.com:8443/x\n10.0.0.1")
+	if app.Exists("id:target-empty") {
+		t.Error("empty state with servers")
+	}
+	for i, want := range []string{"HTTPS", "HTTP", "HTTPS", "HTTP"} {
+		if got := textsOf(app.Find("id:scheme-" + string(rune('0'+i)))); got != want {
+			t.Errorf("scheme-%d = %q, want %q", i, got, want)
+		}
+	}
+	if got := app.Find("id:host-2").Text; got != "c.com" {
+		t.Errorf("host-2 = %q", got)
+	}
+	if got := app.Find("id:rest-2").Text; got != ":8443/x" {
+		t.Errorf("rest-2 = %q", got)
+	}
+	if got := textsOf(app.Find("id:target-badge")); got != "4" {
+		t.Errorf("badge = %q", got)
+	}
+	// A scheme the user did not type says which one is used.
+	if got := app.Find("id:scheme-0").Props.Label; got != "HTTPS: no scheme given, https is used" {
+		t.Errorf("implicit label = %q", got)
+	}
+	if got := app.Find("id:scheme-1").Props.Label; got != "HTTP" {
+		t.Errorf("explicit label = %q", got)
+	}
+	app.Press("id:remove-1")
+	if got := textsOf(app.Find("id:target-badge")); got != "3" {
+		t.Errorf("badge after remove = %q", got)
+	}
+	app.Press("id:clear")
+	app.Find("id:target-empty")
+}
+
+func TestTargetRowTooltipShowsTheWholeTarget(t *testing.T) {
+	app := start(t, tempConfig(t))
+	paste(app, "https://c.com:8443/x")
+	app.Hover("id:host-0")
+	app.WaitFor("text:https://c.com:8443/x", time.Second)
 }

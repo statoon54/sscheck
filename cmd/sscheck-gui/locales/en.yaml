@@ -57,8 +57,11 @@ importListLabel:
   message: Servers to scan
   description: Names the list of servers to scan.
 importEmpty:
-  message: No servers yet.
-  description: Shown in place of the list when it is empty.
+  message: Open a .txt file or paste addresses on the left.
+  description: Shown, under an icon, in place of the list of servers while it is empty.
+importSchemeAuto:
+  message: "{scheme}: no scheme given, {lower} is used"
+  description: Tooltip and name of the scheme badge of a server typed without http:// or https://; scheme is HTTP or HTTPS, lower the same in lower case.
 importRemove:
   message: Remove {target}
   description: Names the button that removes one server from the list.
@@ -182,9 +185,15 @@ resDetailLabel:
 resTableLabel:
   message: "Scan results"
   description: "Names the results table for assistive technology."
-resUrlStatus:
-  message: "{url} · {status}"
-  description: "Under the site's name: its effective URL and HTTP status."
+resStatus:
+  message: "· {status}"
+  description: "After the site's link in its detail: the HTTP status of the answer."
+openError:
+  message: "Could not open {url} in the browser."
+  description: "Toast shown when the system could not open a site's address."
+openSite:
+  message: "Open {url} in the browser"
+  description: "Names a site's link for assistive technology."
 resPoints:
   message: "{score, plural, one {# point} other {# points}}"
   description: "The score under the grade."
