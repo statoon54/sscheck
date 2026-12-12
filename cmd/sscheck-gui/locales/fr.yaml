@@ -24,6 +24,7 @@ importEmpty: Aucun serveur pour le moment.
 importRemove: Retirer {target}
 importCount: "{count, plural, one {# serveur} other {# serveurs}} · {duplicates, plural, one {# doublon ignoré} other {# doublons ignorés}}"
 importScan: "{count, plural, one {Analyser # serveur} other {Analyser # serveurs}}"
+importInvalid: "{count, plural, one {# adresse invalide ignorée} other {# adresses invalides ignorées}} : {list}. Saisissez un nom d'hôte, une adresse IP ou une URL http:// ou https://."
 importReadError: "Impossible de lire {name} : {reason}"
 themeSystem: Système
 cfgExecution: Exécution

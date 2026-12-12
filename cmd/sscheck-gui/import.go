@@ -57,6 +57,27 @@ func readTargets(f *core.File) ([]string, error) {
 	return list, nil
 }
 
+// validTargets splits list into the targets that can be scanned, with their
+// scheme in lower case, and the lines that cannot, as typed.
+func validTargets(list []string) (valid, invalid []string) {
+	for _, t := range list {
+		if n, err := targets.Normalize(t); err != nil {
+			invalid = append(invalid, t)
+		} else {
+			valid = append(valid, n)
+		}
+	}
+	return valid, invalid
+}
+
+// invalidMessage names the lines that were left out, or is empty.
+func invalidMessage(cx *core.Scope, invalid []string) string {
+	if len(invalid) == 0 {
+		return ""
+	}
+	return locales.ImportInvalid(cx, len(invalid), strings.Join(invalid, ", "))
+}
+
 // Render shows the screen.
 func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 	s := sc.S
@@ -89,8 +110,9 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 						}
 						return
 					}
-					errMsg.Set("")
-					s.AddTargets(list)
+					valid, invalid := validTargets(list)
+					s.AddTargets(valid)
+					errMsg.Set(invalidMessage(root, invalid))
 				})
 			}()
 		})
@@ -101,9 +123,11 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 			errMsg.Set(err.Error())
 			return
 		}
-		s.AddTargets(list)
-		text.Set("")
-		errMsg.Set("")
+		valid, invalid := validTargets(list)
+		s.AddTargets(valid)
+		// Invalid lines stay in the box, to be corrected.
+		text.Set(strings.Join(invalid, "\n"))
+		errMsg.Set(invalidMessage(cx, invalid))
 	}
 	clearAll := func() {
 		s.ClearTargets()

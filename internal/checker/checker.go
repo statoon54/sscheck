@@ -407,17 +407,19 @@ func (c *Checker) Check(target string) *Result {
 	return result
 }
 
-// normalizeURL ensures the target has a protocol
+// normalizeURL ensures the target has a protocol. The scheme is matched
+// case-insensitively and written in lower case ("Https://x" → "https://x").
 func normalizeURL(target string) string {
-	if !strings.HasPrefix(target, "http://") && !strings.HasPrefix(target, "https://") {
-		// Try to detect if it's an IP address
-		if net.ParseIP(target) != nil {
-			return "http://" + target
+	if scheme, rest, ok := strings.Cut(target, "://"); ok {
+		if s := strings.ToLower(scheme); s == "http" || s == "https" {
+			return s + "://" + rest
 		}
-		// Default to https
-		return "https://" + target
 	}
-	return target
+	// An IP address defaults to http, anything else to https.
+	if net.ParseIP(target) != nil {
+		return "http://" + target
+	}
+	return "https://" + target
 }
 
 // appendPort appends a custom port to the target URL

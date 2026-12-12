@@ -389,6 +389,8 @@ func TestNormalizeURL(t *testing.T) {
 		{"https://example.com", "https://example.com"},
 		{"192.168.1.1", "http://192.168.1.1"},
 		{"http://192.168.1.1", "http://192.168.1.1"},
+		{"Https://www.univ-lille.fr", "https://www.univ-lille.fr"},
+		{"HTTP://example.com", "http://example.com"},
 	}
 
 	for _, tt := range tests {

@@ -68,6 +68,9 @@ importCount:
 importScan:
   message: "{count, plural, one {Scan # server} other {Scan # servers}}"
   description: Button that starts the scan of the listed servers.
+importInvalid:
+  message: "{count, plural, one {# invalid address ignored} other {# invalid addresses ignored}}: {list}. Use a host name, an IP address or an http:// or https:// URL."
+  description: Shown when imported or pasted lines are not valid targets; they are not added.
 importReadError:
   message: "Couldn't read {name}: {reason}"
   description: Shown when a picked file cannot be read; the list is kept.

@@ -355,6 +355,7 @@ var Parameters = map[string][]string{
 	"ImportRemove":       {"target"},
 	"ImportCount":        {"count", "duplicates"},
 	"ImportScan":         {"count"},
+	"ImportInvalid":      {"count", "list"},
 	"ImportReadError":    {"name", "reason"},
 	"CfgHeaderRemove":    {"n"},
 	"CfgPath":            {"path"},
@@ -396,6 +397,7 @@ type Translation struct {
 	ImportRemove       func(target string) string
 	ImportCount        func(count int, duplicates int) string
 	ImportScan         func(count int) string
+	ImportInvalid      func(count int, list string) string
 	ImportReadError    func(name string, reason string) string
 	CfgHeaderRemove    func(n string) string
 	CfgPath            func(path string) string
@@ -740,6 +742,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ImportScan != nil {
 		s.ImportScan = t.ImportScan
+	}
+	if t.ImportInvalid != nil {
+		s.ImportInvalid = t.ImportInvalid
 	}
 	if t.ImportReadError != nil {
 		s.ImportReadError = t.ImportReadError
@@ -1238,6 +1243,56 @@ func (msgs Messages) ImportScan(count int) string {
 				b.WriteString(i18n.FormatNumber("fr", float64(count)))
 				b.WriteString(" serveurs")
 			}
+			return b.String()
+		}
+	}
+}
+
+// ImportInvalid says "{count, plural, one {# invalid address ignored} other {# invalid addresses ignored}}: {list}. Use a host name, an IP address or an http:// or https:// URL."
+// in the language the app shows under cx.
+//
+// Shown when imported or pasted lines are not valid targets; they are not added.
+func ImportInvalid(cx *core.Scope, count int, list string) string {
+	return For(cx).ImportInvalid(count, list)
+}
+
+// ImportInvalid is the package's ImportInvalid in the language of msgs.
+func (msgs Messages) ImportInvalid(count int, list string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ImportInvalid(count, list))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ImportInvalid; f != nil {
+			return f(count, list)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" invalid address ignored")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" invalid addresses ignored")
+			}
+			b.WriteString(": ")
+			b.WriteString(msgs.arg(list))
+			b.WriteString(". Use a host name, an IP address or an http:// or https:// URL.")
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" adresse invalide ignorée")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" adresses invalides ignorées")
+			}
+			b.WriteString(" : ")
+			b.WriteString(list)
+			b.WriteString(". Saisissez un nom d'hôte, une adresse IP ou une URL http:// ou https://.")
 			return b.String()
 		}
 	}

@@ -1,6 +1,7 @@
 package targets
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -40,5 +41,40 @@ func TestDedupe(t *testing.T) {
 	want := []string{"https://A.com/", "a.com", "b.com"}
 	if !reflect.DeepEqual(got, want) || removed != 1 {
 		t.Errorf("Dedupe() = %v, %d; want %v, 1", got, removed, want)
+	}
+}
+
+func TestNormalize(t *testing.T) {
+	ok := []struct{ in, want string }{
+		{"example.com", "example.com"},
+		{"Https://www.univ-lille.fr", "https://www.univ-lille.fr"},
+		{"HTTP://Example.com/path", "http://Example.com/path"},
+		{"https://example.com:8443", "https://example.com:8443"},
+		{"192.168.1.1", "192.168.1.1"},
+		{"http://[::1]:8080", "http://[::1]:8080"},
+		{"localhost:3000", "localhost:3000"},
+	}
+	for _, tt := range ok {
+		got, err := Normalize(tt.in)
+		if err != nil || got != tt.want {
+			t.Errorf("Normalize(%q) = %q, %v; want %q", tt.in, got, err, tt.want)
+		}
+	}
+	bad := []struct {
+		in   string
+		want error
+	}{
+		{"ftp://example.com", ErrScheme},
+		{"https//www.univ-lille.fr", ErrScheme},
+		{"https:/www.univ-lille.fr", ErrScheme},
+		{"https://", ErrHost},
+		{"https:///path", ErrHost},
+		{"exa mple.com", ErrHost},
+		{"https://exa!mple.com", ErrHost},
+	}
+	for _, tt := range bad {
+		if _, err := Normalize(tt.in); !errors.Is(err, tt.want) {
+			t.Errorf("Normalize(%q) error = %v, want %v", tt.in, err, tt.want)
+		}
 	}
 }

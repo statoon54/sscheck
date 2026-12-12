@@ -121,3 +121,42 @@ func TestReadTargetFiles(t *testing.T) {
 		t.Errorf("missing file: got %v, %v", got, err)
 	}
 }
+
+func TestPasteNormalizesAndRejectsInvalid(t *testing.T) {
+	app := start(t, tempConfig(t))
+	paste(app, "Https://www.univ-lille.fr\nhttps//bad.example\nftp://x.org\nb.com")
+	app.Find("text:https://www.univ-lille.fr")
+	if got := len(app.Query("text:Https://www.univ-lille.fr")); got != 0 {
+		t.Errorf("scheme not lower-cased")
+	}
+	if got := count(app); got != "2 servers · 0 duplicates ignored" {
+		t.Errorf("count = %q", got)
+	}
+	msg := app.Find("id:import-error").Children[0].Text
+	for _, want := range []string{"2 invalid", "https//bad.example", "ftp://x.org"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("error %q lacks %q", msg, want)
+		}
+	}
+	// The invalid lines stay in the paste box to be corrected.
+	if got := app.Find("id:paste-input").Text; got != "https//bad.example\nftp://x.org" {
+		t.Errorf("paste box = %q", got)
+	}
+}
+
+func TestOpenFileRejectsInvalid(t *testing.T) {
+	app := start(t, tempConfig(t))
+	f := filepath.Join(t.TempDir(), "list.txt")
+	if err := os.WriteFile(f, []byte("a.com\nhttps:/broken.fr\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.PickFiles = func(nsgotest.FilePick) []core.File { return []core.File{{Path: f}} }
+	app.Press("id:open-file")
+	app.WaitFor("id:import-error", 5*time.Second)
+	if msg := app.Find("id:import-error").Children[0].Text; !strings.Contains(msg, "https:/broken.fr") {
+		t.Errorf("error = %q", msg)
+	}
+	if got := count(app); got != "1 server · 0 duplicates ignored" {
+		t.Errorf("count = %q", got)
+	}
+}
