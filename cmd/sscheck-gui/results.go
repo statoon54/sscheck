@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,10 @@ const (
 func siteColumnWidth(width core.Points) core.Points {
 	return max(core.Points(minSiteWidth), width-(statusWidth+scoreWidth+gradeWidth+missingWidth))
 }
+
+// sortButtonWidth is the room a sortable column's title gives its sort
+// button.
+const sortButtonWidth = 20
 
 // Keys of the results table's columns.
 const (
@@ -159,12 +164,25 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 				}}
 		}}
 
-	table := core.Show{When: func() bool { return len(s.Results.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
-		return resultsTable(cx, s)
+	// The rows shown: the results that pass the filter, in the order asked.
+	view := core.NewMemoFunc(cx, func() []int {
+		return resultView(s.Results.Get(), s.Query.Get(), s.Grade.Get(), s.Sort.Get())
+	}, slices.Equal)
+	hasResults := func() bool { return len(s.Results.Get()) > 0 }
+	filters := core.Show{When: hasResults, Then: func(cx *core.Scope) core.Node { return filterBar(cx, s, view) }}
+	table := core.Show{When: func() bool { return len(view.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
+		return resultsTable(cx, s, view)
 	}}
+	noMatch := core.Show{When: func() bool { return hasResults() && len(view.Get()) == 0 },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Text{TestID: "results-no-match", ContentFunc: func() string { return locales.ResNoMatch(cx) },
+				StyleFunc: func() core.Style {
+					return ui.TypeBody.Merge(core.Style{Color: colors.Muted(), Padding: core.All(12)})
+				}}
+		}}
 
 	left := core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 8},
-		Children: []core.Node{empty, table, average(cx, s)}}
+		Children: []core.Node{empty, filters, table, noMatch, average(cx, s)}}
 	detail := core.View{TestID: "detail", LabelFunc: func() string { return locales.ResDetailLabel(cx) },
 		StyleFunc: func() core.Style {
 			return core.Style{Width: core.Pt(detailWidth), FlexShrink: core.NoShrink, CornerRadius: 6,
@@ -188,6 +206,39 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 	}}
 }
 
+// filterBar narrows the table: text to find in the sites, a grade, and
+// how many sites are shown when some are left out.
+func filterBar(cx *core.Scope, s *State, view *core.Memo[[]int]) core.Node {
+	colors := ui.ColorsOf(cx)
+	grades := make([]ui.Option[string], 0, len(gradeFilters))
+	for _, g := range gradeFilters {
+		opt := ui.Option[string]{Value: g, Label: g, TestID: "grade-" + g}
+		switch g {
+		case "":
+			opt.Label, opt.LabelFunc, opt.TestID = "", func() string { return locales.ResFilterAll(cx) }, "grade-all"
+		case gradeFilterError:
+			opt.Label, opt.LabelFunc = "", func() string { return locales.ResFilterErrors(cx) }
+		}
+		grades = append(grades, opt)
+	}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: core.NoShrink},
+		Children: []core.Node{
+			ui.Input{TestID: "results-filter", Value: s.Query.Get, OnChange: s.Query.Set,
+				LabelFunc:       func() string { return locales.ResFilterLabel(cx) },
+				PlaceholderFunc: func() string { return locales.ResFilterPlaceholder(cx) },
+				Style:           core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MaxWidth: core.Pt(280)}},
+			ui.Tabs[string]{TestID: "results-grade", Variant: ui.TabsSegmented, Size: ui.SizeSmall,
+				LabelFunc: func() string { return locales.ResFilterGrade(cx) },
+				Options:   grades, Value: s.Grade.Get, OnChange: s.Grade.Set},
+			core.View{Style: core.Style{FlexGrow: 1}},
+			core.Show{When: func() bool { return len(view.Get()) < len(s.Results.Get()) }, Then: func(cx *core.Scope) core.Node {
+				return core.Text{TestID: "results-shown",
+					ContentFunc: func() string { return locales.ResShown(cx, len(view.Get()), len(s.Results.Get())) },
+					StyleFunc:   func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}
+			}},
+		}}
+}
+
 // average is the table's foot: the mean score of the sites reached.
 func average(cx *core.Scope, s *State) core.Node {
 	colors := ui.ColorsOf(cx)
@@ -206,16 +257,25 @@ func average(cx *core.Scope, s *State) core.Node {
 	}}
 }
 
-// resultsTable is the table of results, one row per site.
-func resultsTable(cx *core.Scope, s *State) core.Node {
+// resultsTable is the table of results, one row per site that passes the
+// filter, in the order asked.
+func resultsTable(cx *core.Scope, s *State, view *core.Memo[[]int]) core.Node {
 	width := core.NewSignal[core.Points](cx, 0)
+	// rowResult is the result a table row shows, or nil.
+	rowResult := func(row int) *checker.Result {
+		v := view.Get()
+		if row < 0 || row >= len(v) {
+			return nil
+		}
+		return resultAt(s, v[row])
+	}
 	return datatable.DataTable{
 		TestID:         "results-table",
 		LabelFunc:      func() string { return locales.ResTableLabel(cx) },
 		Style:          core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)},
 		OnLayout:       func(b core.Bounds) { width.Set(b.Size.Width) },
-		RowCount:       func() int { return len(s.Results.Get()) },
-		Text:           func(row, col int) string { return cellText(cx, resultAt(s, row), resultKeys[col]) },
+		RowCount:       func() int { return len(view.Get()) },
+		Text:           func(row, col int) string { return cellText(cx, rowResult(row), resultKeys[col]) },
 		NoColumnSelect: true,
 		// The widths follow the table's so that every column shows; a
 		// resize handle would also shift the titles off their cells.
@@ -224,15 +284,27 @@ func resultsTable(cx *core.Scope, s *State) core.Node {
 		// The error is cut to its cell; the tooltip and the detail panel
 		// show it whole.
 		CellTooltip: func(row, col int) string {
-			if r := resultAt(s, row); r != nil && resultKeys[col] == colMissing {
+			if r := rowResult(row); r != nil && resultKeys[col] == colMissing {
 				return r.Error
 			}
 			return ""
 		},
-		Selection:         func() datatable.Selection { return datatable.Selection{Row: s.Row.Get(), Column: -1} },
-		OnSelectionChange: func(sel datatable.Selection) { s.Row.Set(sel.Row) },
-		StylesFunc:        ui.Themed(cx, func() datatable.Styles { return tableStyles(cx) }),
-		RenderCell:        func(cx *core.Scope, cell func() datatable.Cell) core.Node { return renderCell(cx, s, cell) },
+		// The selection is a site, which keeps it through sorting and
+		// filtering; a site filtered out selects no row.
+		Selection: func() datatable.Selection {
+			return datatable.Selection{Row: slices.Index(view.Get(), s.Row.Get()), Column: -1}
+		},
+		OnSelectionChange: func(sel datatable.Selection) {
+			if v := view.GetUntracked(); sel.Row >= 0 && sel.Row < len(v) {
+				s.Row.Set(v[sel.Row])
+			}
+		},
+		Sort:         s.Sort.Get,
+		OnSortChange: s.Sort.Set,
+		StylesFunc:   ui.Themed(cx, func() datatable.Styles { return tableStyles(cx) }),
+		RenderCell: func(cx *core.Scope, cell func() datatable.Cell) core.Node {
+			return renderCell(cx, rowResult, cell)
+		},
 	}
 }
 
@@ -240,11 +312,11 @@ func resultsTable(cx *core.Scope, s *State) core.Node {
 // taking the room the others leave.
 func resultColumns(cx *core.Scope, width core.Points) []datatable.Column {
 	return []datatable.Column{
-		{Key: colSite, Title: locales.ResColSite(cx), Width: siteColumnWidth(width), Align: columnAlign(colSite)},
-		{Key: colStatus, Title: locales.ResColStatus(cx), Width: statusWidth, Align: columnAlign(colStatus)},
-		{Key: colScore, Title: locales.ResColScore(cx), Width: scoreWidth, Align: columnAlign(colScore)},
-		{Key: colGrade, Title: locales.ResColGrade(cx), Width: gradeWidth, Align: columnAlign(colGrade)},
-		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missingWidth, Align: columnAlign(colMissing)},
+		{Key: colSite, Title: locales.ResColSite(cx), Width: siteColumnWidth(width), Align: columnAlign(colSite), Sortable: true},
+		{Key: colStatus, Title: locales.ResColStatus(cx), Width: statusWidth, Align: columnAlign(colStatus), Sortable: true},
+		{Key: colScore, Title: locales.ResColScore(cx), Width: scoreWidth, Align: columnAlign(colScore), Sortable: true},
+		{Key: colGrade, Title: locales.ResColGrade(cx), Width: gradeWidth, Align: columnAlign(colGrade), Sortable: true},
+		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missingWidth, Align: columnAlign(colMissing), Sortable: true},
 	}
 }
 
@@ -282,11 +354,11 @@ func tableStyles(cx *core.Scope) datatable.Styles {
 // rest as text, placed as the column's title; the selected row's text
 // takes the selection's color. A text too long for its cell, such as an
 // error, is cut with an ellipsis.
-func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node {
+func renderCell(cx *core.Scope, rowResult func(int) *checker.Result, cell func() datatable.Cell) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		c := cell()
-		r := resultAt(s, c.Row)
+		r := rowResult(c.Row)
 		text := cellText(cx, r, c.Key)
 		color := func() core.Color {
 			if c.Selected {
@@ -309,15 +381,18 @@ func renderCell(cx *core.Scope, s *State, cell func() datatable.Cell) core.Node 
 			}
 			content = cellLabel(c, text, color, nil)
 		}
+		// A title shares its cell with the sort button after it, so the
+		// cells of the end and center columns keep that room free too.
 		var justify core.Justify
+		var end core.Points
 		switch columnAlign(c.Key) {
 		case datatable.AlignEndColumn:
-			justify = core.JustifyEnd
+			justify, end = core.JustifyEnd, sortButtonWidth
 		case datatable.AlignCenterColumn:
-			justify = core.JustifyCenter
+			justify, end = core.JustifyCenter, sortButtonWidth
 		}
 		return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: justify,
-			FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{content}}
+			FlexGrow: 1, MinWidth: core.Pt(0), Padding: core.Edges{Right: end}}, Children: []core.Node{content}}
 	})
 }
 

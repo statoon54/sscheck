@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base/datatable"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/ui"
 
@@ -67,8 +68,15 @@ type State struct {
 
 	// Page is the screen shown: import, config, results or summary.
 	Page *core.Signal[string]
-	// Row is the Results screen's selected row, -1 for none.
+	// Row is the index in Results of the site selected on the Results
+	// screen, -1 for none.
 	Row *core.Signal[int]
+	// Query, Grade and Sort are how the Results table is filtered and
+	// sorted: text to find in the site, a grade filter (see gradeFilters)
+	// and the column sorted by. They last while the app runs.
+	Query *core.Signal[string]
+	Grade *core.Signal[string]
+	Sort  *core.Signal[datatable.Sort]
 
 	// ImportErr is why the last import failed, or "". It lives here so
 	// that a file read that ends after the Import screen was left still
@@ -147,6 +155,9 @@ func NewState(cx *core.Scope, d Deps) *State {
 		ScanAt:     core.NewSignal(cx, time.Time{}),
 		Page:       core.NewSignal(cx, pageImport),
 		Row:        core.NewSignal(cx, -1),
+		Query:      core.NewSignal(cx, ""),
+		Grade:      core.NewSignal(cx, ""),
+		Sort:       core.NewSignal(cx, datatable.Sort{}),
 		ImportErr:  core.NewSignal(cx, ""),
 		ExportErr:  core.NewSignal(cx, ""),
 		exporting:  core.NewSignal(cx, false),

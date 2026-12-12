@@ -317,3 +317,10 @@ github.com/nsgo-dev/nsgo/mobile/locales:
   shareTooLarge: "C’est trop volumineux pour un seul partage. Partagez moins d’éléments ou des éléments plus petits."
   shareDone: "OK"
   shareCancel: "Annuler"
+resFilterLabel: Filtrer les sites
+resFilterPlaceholder: "Filtrer les sites…"
+resFilterGrade: Note affichée
+resFilterAll: Toutes
+resFilterErrors: Erreurs
+resNoMatch: Aucun site ne correspond au filtre.
+resShown: "{shown, number} sur {total, plural, one {# site} other {# sites}}"

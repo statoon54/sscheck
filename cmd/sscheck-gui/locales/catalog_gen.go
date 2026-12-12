@@ -383,6 +383,7 @@ var Parameters = map[string][]string{
 	"SumPoints":          {"score"},
 	"ExportDone":         {"path"},
 	"ExportError":        {"reason"},
+	"ResShown":           {"shown", "total"},
 }
 
 // Translation is a language's messages another package supplies:
@@ -425,6 +426,7 @@ type Translation struct {
 	SumPoints          func(score int) string
 	ExportDone         func(path string) string
 	ExportError        func(reason string) string
+	ResShown           func(shown int, total int) string
 }
 
 var supplied = map[string]Translation{}
@@ -530,6 +532,12 @@ const (
 	textSumAttentionTitle
 	textSumAttentionNone
 	textToastClose
+	textResFilterLabel
+	textResFilterPlaceholder
+	textResFilterGrade
+	textResFilterAll
+	textResFilterErrors
+	textResNoMatch
 	numTexts
 )
 
@@ -635,10 +643,16 @@ var keyOfText = [numTexts]string{
 	"sumAttentionTitle",
 	"sumAttentionNone",
 	"toastClose",
+	"resFilterLabel",
+	"resFilterPlaceholder",
+	"resFilterGrade",
+	"resFilterAll",
+	"resFilterErrors",
+	"resNoMatch",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.Close",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanNo servers yet.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 15, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
@@ -646,11 +660,11 @@ var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRes
 		25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5, 7,
 		5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6, 10,
 		8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9, 15, 18, 29,
-		19, 16, 5,
+		19, 16, 5, 16, 15, 11, 3, 6, 27,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.Fermer",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserAucun serveur pour le moment.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 29, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
@@ -658,7 +672,7 @@ var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRé
 		14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4, 9,
 		6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6, 11,
 		8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13, 23, 22, 39,
-		18, 17, 6,
+		18, 17, 6, 17, 20, 14, 6, 7, 35,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -826,6 +840,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ExportError != nil {
 		s.ExportError = t.ExportError
+	}
+	if t.ResShown != nil {
+		s.ResShown = t.ResShown
 	}
 	supplied[lang] = s
 	Catalog.Add(lang)
@@ -2766,6 +2783,94 @@ func ToastClose(cx *core.Scope) string { return textFor(cx, textToastClose) }
 
 // ToastClose is the package's ToastClose in the language of msgs.
 func (msgs Messages) ToastClose() string { return msgs.text(textToastClose) }
+
+// ResFilterLabel says "Filter the sites"
+// in the language the app shows under cx.
+func ResFilterLabel(cx *core.Scope) string { return textFor(cx, textResFilterLabel) }
+
+// ResFilterLabel is the package's ResFilterLabel in the language of msgs.
+func (msgs Messages) ResFilterLabel() string { return msgs.text(textResFilterLabel) }
+
+// ResFilterPlaceholder says "Filter sites…"
+// in the language the app shows under cx.
+func ResFilterPlaceholder(cx *core.Scope) string { return textFor(cx, textResFilterPlaceholder) }
+
+// ResFilterPlaceholder is the package's ResFilterPlaceholder in the language of msgs.
+func (msgs Messages) ResFilterPlaceholder() string { return msgs.text(textResFilterPlaceholder) }
+
+// ResFilterGrade says "Grade shown"
+// in the language the app shows under cx.
+func ResFilterGrade(cx *core.Scope) string { return textFor(cx, textResFilterGrade) }
+
+// ResFilterGrade is the package's ResFilterGrade in the language of msgs.
+func (msgs Messages) ResFilterGrade() string { return msgs.text(textResFilterGrade) }
+
+// ResFilterAll says "All"
+// in the language the app shows under cx.
+func ResFilterAll(cx *core.Scope) string { return textFor(cx, textResFilterAll) }
+
+// ResFilterAll is the package's ResFilterAll in the language of msgs.
+func (msgs Messages) ResFilterAll() string { return msgs.text(textResFilterAll) }
+
+// ResFilterErrors says "Errors"
+// in the language the app shows under cx.
+func ResFilterErrors(cx *core.Scope) string { return textFor(cx, textResFilterErrors) }
+
+// ResFilterErrors is the package's ResFilterErrors in the language of msgs.
+func (msgs Messages) ResFilterErrors() string { return msgs.text(textResFilterErrors) }
+
+// ResNoMatch says "No site matches the filter."
+// in the language the app shows under cx.
+func ResNoMatch(cx *core.Scope) string { return textFor(cx, textResNoMatch) }
+
+// ResNoMatch is the package's ResNoMatch in the language of msgs.
+func (msgs Messages) ResNoMatch() string { return msgs.text(textResNoMatch) }
+
+// ResShown says "{shown, number} of {total, plural, one {# site} other {# sites}}"
+// in the language the app shows under cx.
+//
+// How many sites the filtered table shows, out of all scanned.
+func ResShown(cx *core.Scope, shown int, total int) string { return For(cx).ResShown(shown, total) }
+
+// ResShown is the package's ResShown in the language of msgs.
+func (msgs Messages) ResShown(shown int, total int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResShown(shown, total))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResShown; f != nil {
+			return f(shown, total)
+		}
+		switch lang {
+		case "", "en":
+			var b strings.Builder
+			b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(shown))))
+			b.WriteString(" of ")
+			switch i18n.Cardinal("en", float64(total)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" site")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(total))))
+				b.WriteString(" sites")
+			}
+			return b.String()
+		case "fr":
+			var b strings.Builder
+			b.WriteString(i18n.FormatNumber("fr", float64(shown)))
+			b.WriteString(" sur ")
+			switch i18n.Cardinal("fr", float64(total)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(total)))
+				b.WriteString(" site")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(total)))
+				b.WriteString(" sites")
+			}
+			return b.String()
+		}
+	}
+}
 
 // dated is lang with the hour cycle the user set, which times take.
 func (msgs Messages) dated(lang string) string {

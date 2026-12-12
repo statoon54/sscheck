@@ -329,3 +329,12 @@ exportError:
 toastClose:
   message: "Close"
   description: "Names the button that closes a toast."
+resFilterLabel: Filter the sites
+resFilterPlaceholder: "Filter sites…"
+resFilterGrade: Grade shown
+resFilterAll: All
+resFilterErrors: Errors
+resNoMatch: No site matches the filter.
+resShown:
+  message: "{shown, number} of {total, plural, one {# site} other {# sites}}"
+  description: How many sites the filtered table shows, out of all scanned.
