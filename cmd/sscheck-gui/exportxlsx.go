@@ -104,7 +104,7 @@ func (s *State) ExportXLSX(*core.Scope) {
 // exportButton is the button that exports the last scan, the same on the
 // Results and the Summary screens.
 func exportButton(cx *core.Scope, s *State) core.Node {
-	return ui.Button{TestID: "export-xlsx", Variant: ui.ButtonSecondary, Icon: lucide.Download,
+	return ui.Button{Style: pointer, TestID: "export-xlsx", Variant: ui.ButtonSecondary, Icon: lucide.Download,
 		TextFunc: func() string { return locales.ResExport(cx) },
 		Disabled: func() bool { return !s.canExport() },
 		OnPress:  func() { s.ExportXLSX(cx) }}

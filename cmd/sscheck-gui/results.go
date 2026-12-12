@@ -123,7 +123,7 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
 		}},
 		exportButton(cx, s),
-		ui.Button{TestID: "rescan", Icon: lucide.Play, TextFunc: func() string { return locales.ResRescan(cx) },
+		ui.Button{Style: pointer, TestID: "rescan", Icon: lucide.Play, TextFunc: func() string { return locales.ResRescan(cx) },
 			Disabled: func() bool { return s.Running.Get() || s.Targets.Len() == 0 },
 			OnPress:  func() { s.StartScan(cx) }},
 	}}
@@ -227,7 +227,7 @@ func filterBar(cx *core.Scope, s *State, view *core.Memo[[]int]) core.Node {
 				LabelFunc:       func() string { return locales.ResFilterLabel(cx) },
 				PlaceholderFunc: func() string { return locales.ResFilterPlaceholder(cx) },
 				Style:           core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MaxWidth: core.Pt(280)}},
-			ui.Tabs[string]{TestID: "results-grade", Variant: ui.TabsSegmented, Size: ui.SizeSmall,
+			ui.Tabs[string]{TestID: "results-grade", TabStyle: pointer, Variant: ui.TabsSegmented, Size: ui.SizeSmall,
 				LabelFunc: func() string { return locales.ResFilterGrade(cx) },
 				Options:   grades, Value: s.Grade.Get, OnChange: s.Grade.Set},
 			core.View{Style: core.Style{FlexGrow: 1}},

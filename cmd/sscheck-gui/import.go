@@ -141,9 +141,9 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 			core.Text{ContentFunc: func() string { return locales.ImportSubtitle(cx) },
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
 		}},
-		ui.Button{TestID: "open-file", TextFunc: func() string { return locales.ImportOpenFile(cx) },
+		ui.Button{Style: pointer, TestID: "open-file", TextFunc: func() string { return locales.ImportOpenFile(cx) },
 			Icon: lucide.FolderOpen, OnPress: openFile},
-		ui.Button{TestID: "clear", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.ImportClear(cx) },
+		ui.Button{Style: pointer, TestID: "clear", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.ImportClear(cx) },
 			Icon: lucide.Trash, OnPress: clearAll},
 	}}
 
@@ -152,7 +152,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 			LabelFunc:       func() string { return locales.ImportPasteLabel(cx) },
 			PlaceholderFunc: func() string { return locales.ImportPastePlaceholder(cx) },
 			Style:           core.Style{FlexGrow: 1, FontFamily: core.FontMonospace}},
-		ui.Button{TestID: "paste-add", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.ImportPasteAdd(cx) },
+		ui.Button{Style: pointer, TestID: "paste-add", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.ImportPasteAdd(cx) },
 			OnPress: add},
 	}}
 
@@ -169,7 +169,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 				core.View{TestIDFunc: func() string { return fmt.Sprintf("remove-%d", row.Index()) }, Role: core.RoleButton,
 					Focusable: func() bool { return true }, LabelFunc: func() string { return locales.ImportRemove(cx, target()) },
 					OnPress: func(core.PressEvent) { removeAt(s, row.Index()) },
-					Style:   core.Style{Padding: core.All(6), CornerRadius: 4}, Children: []core.Node{
+					Style:   core.Style{Padding: core.All(6), CornerRadius: 4}.Merge(pointer), Children: []core.Node{
 						core.Icon{SVG: lucide.X(), Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)},
 							StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} }},
 					}},
@@ -199,7 +199,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 			core.Text{TestID: "target-count", Style: core.Style{FlexGrow: 1},
 				ContentFunc: func() string { return locales.ImportCount(cx, s.Targets.Len(), s.Duplicates.Get()) },
 				StyleFunc:   func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
-			ui.Button{TestID: "scan", Icon: lucide.Play,
+			ui.Button{Style: pointer, TestID: "scan", Icon: lucide.Play,
 				TextFunc: func() string { return locales.ImportScan(cx, s.Targets.Len()) },
 				Disabled: func() bool { return s.Targets.Len() == 0 || s.Running.Get() },
 				OnPress:  func() { s.StartScan(cx) }},

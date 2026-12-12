@@ -279,7 +279,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 							return rows
 						})
 					},
-					Style: core.Style{Padding: core.All(6), CornerRadius: 4}, Children: []core.Node{
+					Style: core.Style{Padding: core.All(6), CornerRadius: 4}.Merge(pointer), Children: []core.Node{
 						core.Icon{SVG: lucide.X(), Style: core.Style{Width: core.Pt(14), Height: core.Pt(14)},
 							StyleFunc: func() core.Style { return core.Style{Color: colors.Muted()} }},
 					}},
@@ -295,7 +295,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 		headerRows,
 		fieldError("headers"),
 		core.View{Style: core.Style{Padding: core.Symmetric(6, 12), AlignItems: core.AlignStart}, Children: []core.Node{
-			ui.Button{TestID: "cfg-header-add", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Icon: lucide.Plus,
+			ui.Button{Style: pointer, TestID: "cfg-header-add", Variant: ui.ButtonSecondary, Size: ui.SizeSmall, Icon: lucide.Plus,
 				TextFunc: func() string { return locales.CfgHeaderAdd(cx) },
 				OnPress: func() {
 					f.editRows(func(rows []headerRow) []headerRow {
@@ -311,7 +311,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 		{Value: themeDark, LabelFunc: func() string { return locales.ThemeDark(cx) }, TestID: "cfg-theme-dark"},
 	}
 	display := ui.FormSection{TitleFunc: func() string { return locales.CfgDisplay(cx) }, TestID: "cfg-section-display", Children: []core.Node{
-		ui.FormRow{TitleFunc: func() string { return locales.CfgTheme(cx) }, Control: ui.Tabs[string]{TestID: "cfg-theme",
+		ui.FormRow{TitleFunc: func() string { return locales.CfgTheme(cx) }, Control: ui.Tabs[string]{TestID: "cfg-theme", TabStyle: pointer,
 			Variant: ui.TabsSegmented, Size: ui.SizeSmall, LabelFunc: func() string { return locales.CfgTheme(cx) },
 			Options: themeOpts, Value: s.Theme.Get, OnChange: s.SetTheme}},
 		check("cfg-show-info", func() string { return locales.CfgShowInfo(cx) }, func() bool { return get().ShowInfo },
@@ -351,9 +351,9 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 			return core.Text{TestID: "cfg-saved", Role: core.RoleStatus, ContentFunc: func() string { return locales.CfgSaved(cx) },
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: themeColor(cx, "success")}) }}
 		}},
-		ui.Button{TestID: "cfg-defaults", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.CfgDefaults(cx) },
+		ui.Button{Style: pointer, TestID: "cfg-defaults", Variant: ui.ButtonSecondary, TextFunc: func() string { return locales.CfgDefaults(cx) },
 			OnPress: f.Defaults},
-		ui.Button{TestID: "cfg-save", TextFunc: func() string { return locales.CfgSave(cx) }, OnPress: f.Save},
+		ui.Button{Style: pointer, TestID: "cfg-save", TextFunc: func() string { return locales.CfgSave(cx) }, OnPress: f.Save},
 	}}
 
 	return screenFrame(cx, func() string { return locales.NavConfig(cx) },

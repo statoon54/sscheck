@@ -73,11 +73,14 @@ func brand(cx *core.Scope) core.Node {
 // navigation lists the four screens.
 func navigation(cx *core.Scope, s *State) core.Node {
 	items := []ui.SidebarItem{
-		{ID: pageImport, Text: locales.NavImport(cx), Icon: lucide.Download, TestID: "nav-import"},
+		{ID: pageImport, Text: locales.NavImport(cx), Icon: lucide.Download, TestID: "nav-import",
+			Content: navContent(cx, lucide.Download, func() string { return locales.NavImport(cx) })},
 		{ID: pageConfig, Text: locales.NavConfig(cx), Icon: lucide.Settings, TestID: "nav-config",
-			Content: configNavContent(cx, s)},
-		{ID: pageResults, Text: locales.NavResults(cx), Icon: lucide.ListChecks, TestID: "nav-results"},
-		{ID: pageSummary, Text: locales.NavSummary(cx), Icon: lucide.ChartColumn, TestID: "nav-summary"},
+			Content: navContent(cx, lucide.Settings, func() string { return locales.NavConfig(cx) }, dirtyDot(cx, s))},
+		{ID: pageResults, Text: locales.NavResults(cx), Icon: lucide.ListChecks, TestID: "nav-results",
+			Content: navContent(cx, lucide.ListChecks, func() string { return locales.NavResults(cx) })},
+		{ID: pageSummary, Text: locales.NavSummary(cx), Icon: lucide.ChartColumn, TestID: "nav-summary",
+			Content: navContent(cx, lucide.ChartColumn, func() string { return locales.NavSummary(cx) })},
 	}
 	return core.View{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
 		ui.Sidebar{TestID: "sidebar", Sections: []ui.SidebarSection{{Items: items}},
@@ -96,7 +99,7 @@ func sidebarFooter(cx *core.Scope, s *State, theme *core.Signal[string], setThem
 				return locales.ConfigSummary(cx, c.Workers, strings.ToUpper(c.Method), c.Timeout)
 			},
 			StyleFunc: func() core.Style { return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()}) }},
-		ui.Tabs[string]{TestID: "theme", Variant: ui.TabsSegmented, Equal: true, Size: ui.SizeSmall,
+		ui.Tabs[string]{TestID: "theme", TabStyle: pointer, Variant: ui.TabsSegmented, Equal: true, Size: ui.SizeSmall,
 			LabelFunc: func() string { return locales.ThemeLabel(cx) },
 			Options: []ui.Option[string]{
 				{Value: themeLight, LabelFunc: func() string { return locales.ThemeLight(cx) }, TestID: "theme-light"},
@@ -145,20 +148,29 @@ func themeColor(cx *core.Scope, name string) core.Color {
 	return c
 }
 
-// configNavContent is the Configuration entry's face: its icon and name,
-// and a dot while the form holds unsaved changes.
-func configNavContent(cx *core.Scope, s *State) core.Node {
+// navContent is a sidebar entry's face, as ui's own (the icon in the accent,
+// the name) but with the hand over it: ui keeps the arrow on the row itself.
+// It reaches over the row's padding so the hand shows over the whole row.
+func navContent(cx *core.Scope, icon func() *core.SVG, name func() string, extra ...core.Node) core.Node {
 	colors := ui.ColorsOf(cx)
 	label := ui.Text("", 13, ui.Regular, colors.Text)
-	label.ContentFunc = func() string { return locales.NavConfig(cx) }
+	label.ContentFunc = name
 	label.MaxLines, label.Style.FlexGrow, label.Style.FlexShrink = 1, 1, core.Shrink(1)
-	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1}, Children: []core.Node{
-		ui.Icon(lucide.Settings, 16, colors.Accent),
-		label,
-		core.Show{When: s.Form.Dirty.Get, Then: func(cx *core.Scope) core.Node {
-			return core.View{TestID: "nav-config-dirty", LabelFunc: func() string { return locales.CfgDirty(cx) },
-				Style:     core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, FlexShrink: core.NoShrink},
-				StyleFunc: func() core.Style { return core.Style{Background: colors.Accent()} }}
-		}},
+	kids := append([]core.Node{ui.Icon(icon, 16, colors.Accent), label}, extra...)
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1,
+		Height: core.Pt(navRowHeight), Padding: core.Symmetric(0, 8), Margin: core.Symmetric(0, -8)}.Merge(pointer),
+		Children: kids}
+}
+
+// navRowHeight is the height of a sidebar entry in ui.Sidebar.
+const navRowHeight = 32
+
+// dirtyDot is a dot shown while the configuration form holds unsaved changes.
+func dirtyDot(cx *core.Scope, s *State) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.Show{When: s.Form.Dirty.Get, Then: func(cx *core.Scope) core.Node {
+		return core.View{TestID: "nav-config-dirty", LabelFunc: func() string { return locales.CfgDirty(cx) },
+			Style:     core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 4, FlexShrink: core.NoShrink},
+			StyleFunc: func() core.Style { return core.Style{Background: colors.Accent()} }}
 	}}
 }

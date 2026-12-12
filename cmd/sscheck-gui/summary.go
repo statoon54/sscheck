@@ -53,7 +53,7 @@ func (sc SummaryScreen) Render(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }},
 		}},
 		exportButton(cx, s),
-		ui.Button{TestID: "to-results", Icon: lucide.ListChecks, TextFunc: func() string { return locales.SumDetail(cx) },
+		ui.Button{Style: pointer, TestID: "to-results", Icon: lucide.ListChecks, TextFunc: func() string { return locales.SumDetail(cx) },
 			OnPress: func() { s.Page.Set(pageResults) }},
 	}}
 
@@ -318,7 +318,7 @@ func attentionRow(cx *core.Scope, s *State, i int, r *checker.Result) core.Node 
 	return core.View{TestID: fmt.Sprintf("attention-%d", i), Role: core.RoleButton, Focusable: func() bool { return true },
 		LabelFunc: func() string { return locales.SumAttentionOpen(cx, r.Target) },
 		OnPress:   open,
-		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(6, 8), CornerRadius: 6},
+		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(6, 8), CornerRadius: 6}.Merge(pointer),
 		Children: []core.Node{
 			badge,
 			core.Text{Content: r.Target, MaxLines: 1, Style: core.Style{Width: core.Pt(170), FlexShrink: core.NoShrink},
