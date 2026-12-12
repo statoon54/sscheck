@@ -3,7 +3,9 @@ id: io.github.statoon54.sscheck
 version: 0.1.0
 
 # The app's icon: assets/Icon.png, a 1024-pixel render of
-# assets/logo/sscheck-icon.svg at the repository's root.
+# assets/logo/sscheck-app-icon.svg at the repository's root (the sidebar's
+# woven-S shield), made with:
+#   rsvg-convert -w 1024 -h 1024 assets/logo/sscheck-app-icon.svg -o cmd/sscheck-gui/assets/Icon.png
 icon:
   png: assets/Icon.png
 

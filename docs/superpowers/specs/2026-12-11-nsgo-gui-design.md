@@ -171,7 +171,8 @@ Fenêtre unique, navigation par `ui.SidebarShell` ; en tête de barre latérale 
 
 ### Logo
 
-- `assets/logo/sscheck-icon.svg` : icône d'application (gopher policier, casquette avec insigne « S » + coche), 512×512, coins arrondis.
+- `assets/logo/sscheck-icon.svg` : logo du README (gopher policier, casquette avec insigne « S » + coche), 512×512, coins arrondis.
+- `assets/logo/sscheck-app-icon.svg` : icône d'application (décision du 2026-12-12) — l'écusson au S entrelacé de la barre latérale, tissage redessiné pour les grandes tailles ; rendu 1024 px dans `cmd/sscheck-gui/assets/Icon.png`.
 - `assets/logo/sscheck-mark.svg` : emblème seul (bouclier, S entrelacé d'une coche) pour 16–32 px et le favicon.
 - Brancher l'icône dans `nsgo.yaml` (icône d'app), l'afficher dans la barre latérale, l'ajouter au README.
 - Le gopher est un personnage dessiné pour sscheck (inspiré du gopher de Go de Renée French, CC BY 4.0) : mentionner l'attribution dans le README.

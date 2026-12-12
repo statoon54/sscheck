@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-6 -6 76 76" role="img" aria-label="sscheck">
+  <!-- The app icon: the sidebar mark (sscheck-mark.svg) with a clean weave
+       for large sizes. The check passes over the S's spine, and the S's
+       tail (the second half of its lower curve) passes back over the
+       check's vertex. -->
+  <defs>
+    <path id="s" d="M41 20 C37 15 24 15 23 23 C22 30 41 30 41 38 C41 46 27 47 22 41"/>
+    <path id="tail" d="M33.375 44.75 C29.25 45.25 24.5 44 22 41"/>
+    <path id="check" d="M18 32 L27 41 L47 19"/>
+  </defs>
+  <path d="M32 4 L56 12 V30 C56 45 46 55 32 60 C18 55 8 45 8 30 V12 Z" fill="#1F4FBF"/>
+  <use href="#s" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+  <use href="#check" fill="none" stroke="#1F4FBF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#check" fill="none" stroke="#F2C14E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <use href="#tail" fill="none" stroke="#1F4FBF" stroke-width="10" stroke-linecap="butt"/>
+  <use href="#tail" fill="none" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+</svg>
