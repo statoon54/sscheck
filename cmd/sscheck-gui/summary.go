@@ -300,12 +300,12 @@ func attentionRow(cx *core.Scope, s *State, i int, r *checker.Result) core.Node 
 	var problems core.Node
 	if r.Error != "" {
 		badge = chip(cx, "–", "")
-		problems = core.Text{Content: r.Error, StyleFunc: func() core.Style {
+		problems = core.Text{Content: r.Error, MaxLines: 1, StyleFunc: func() core.Style {
 			return ui.TypeBody.Merge(core.Style{Color: themeColor(cx, "err")})
 		}}
 	} else {
 		badge = chip(cx, r.Grade, r.Grade)
-		problems = core.Text{Content: problemsOf(cx, r), StyleFunc: func() core.Style {
+		problems = core.Text{Content: problemsOf(cx, r), MaxLines: 1, StyleFunc: func() core.Style {
 			return ui.TypeBody.Merge(core.Style{Color: colors.Muted()})
 		}}
 	}
@@ -321,20 +321,21 @@ func attentionRow(cx *core.Scope, s *State, i int, r *checker.Result) core.Node 
 		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(6, 8), CornerRadius: 6}.Merge(pointer),
 		Children: []core.Node{
 			badge,
-			core.Text{Content: r.Target, MaxLines: 1, Style: core.Style{Width: core.Pt(170), FlexShrink: core.NoShrink},
-				StyleFunc: func() core.Style {
-					return ui.TypeBody.Merge(core.Style{Color: colors.Text(), FontFamily: core.FontMonospace})
+			// The sites share a column wide enough for most addresses, so the
+			// problems line up; the link is only as wide as its address.
+			core.View{Style: core.Style{Direction: core.Row, Width: core.Pct(28), FlexShrink: core.Shrink(2), MinWidth: core.Pt(0)},
+				Children: []core.Node{
+					siteLink(cx, s, fmt.Sprintf("attention-link-%d", i), r.Target, siteURL(r)),
 				}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{problems}},
+			core.View{TestID: fmt.Sprintf("attention-problems-%d", i), Tooltip: tooltip(cx, func() string { return problemsFull(cx, r) }),
+				Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0)},
+				Children: []core.Node{problems}},
 		}}
 }
 
 // problemsOf names a site's main problems: the first headers it lacks.
 func problemsOf(cx *core.Scope, r *checker.Result) string {
-	var names []string
-	for _, h := range r.MissingHeaders {
-		names = append(names, h.Name)
-	}
+	names := missingNames(r)
 	if len(names) == 0 {
 		return locales.SumPoints(cx, r.Score)
 	}
@@ -344,4 +345,26 @@ func problemsOf(cx *core.Scope, r *checker.Result) string {
 		out += " …"
 	}
 	return locales.SumProblems(cx, out)
+}
+
+// problemsFull names every header a site lacks: what problemsOf cuts short,
+// or the error of a site that could not be reached.
+func problemsFull(cx *core.Scope, r *checker.Result) string {
+	if r.Error != "" {
+		return r.Error
+	}
+	names := missingNames(r)
+	if len(names) == 0 {
+		return locales.SumPoints(cx, r.Score)
+	}
+	return locales.SumProblems(cx, strings.Join(names, ", "))
+}
+
+// missingNames are the names of the headers a site lacks.
+func missingNames(r *checker.Result) []string {
+	names := make([]string, 0, len(r.MissingHeaders))
+	for _, h := range r.MissingHeaders {
+		names = append(names, h.Name)
+	}
+	return names
 }

@@ -190,7 +190,7 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 			if r := resultAt(s, s.Row.Get()); r != nil {
-				return detailOf(cx, r)
+				return detailOf(cx, s, r)
 			}
 			return core.Text{ContentFunc: func() string { return locales.ResNoSelection(cx) },
 				StyleFunc: func() core.Style {
@@ -427,7 +427,7 @@ func chip(cx *core.Scope, text, grade string) core.Node {
 
 // detailOf is the panel of one site: who it is, its grade and what the
 // scan found, each family of findings in its section.
-func detailOf(cx *core.Scope, r *checker.Result) core.Node {
+func detailOf(cx *core.Scope, s *State, r *checker.Result) core.Node {
 	colors := ui.ColorsOf(cx)
 	body := func(text string, color func() core.Color) core.Node {
 		return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}
@@ -447,7 +447,10 @@ func detailOf(cx *core.Scope, r *checker.Result) core.Node {
 	}
 	bg, fg := gradeTones(r.Grade)
 	kids = append(kids,
-		muted(locales.ResUrlStatus(cx, r.EffectiveURL, strconv.Itoa(r.StatusCode))),
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			siteLink(cx, s, "detail-link", siteURL(r), siteURL(r)),
+			muted(locales.ResStatus(cx, strconv.Itoa(r.StatusCode))),
+		}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 			core.View{StyleFunc: func() core.Style {
 				return core.Style{Padding: core.Symmetric(4, 16), CornerRadius: 12, Background: themeColor(cx, bg)}
