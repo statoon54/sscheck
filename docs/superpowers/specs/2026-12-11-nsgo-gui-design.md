@@ -203,7 +203,8 @@ Ce chantier touche `internal/checker` et ses tests, indépendamment de la GUI : 
 - **HSTS preload** : vérification dans la liste de préchargement **en option, désactivée par défaut** (`--hsts-preload-check`, `hsts_preload_check` dans la config, case dans Configuration). Elle interroge `https://hstspreload.org/api/v2/status?domain=<hôte>`, un service tiers qui reçoit alors chaque domaine analysé : le README et l'aide le disent. Désactivée, le bonus +5 reste accordé dès la directive `preload` (avec `includeSubDomains`), comme avant, et la règle l'indique (« non vérifié »).
 - **Redirection HTTP→HTTPS** : vérifiée **par défaut** (une requête de plus vers `http://<hôte>` par site) ; `--no-redirect-check` / `redirect_check: false` / case dans Configuration la coupent. Coupée, aucune règle de redirection n'est notée.
 - `html-not-parseable` n'est pas reprise : le parseur HTML de Go (`golang.org/x/net/html`) accepte tout document, comme jsdom ; l'instantané la liste parmi les règles ignorées, avec la raison.
-- Les règles HTML (SRI) restent réservées au mode GET, comme aujourd'hui.
+- **Méthode par défaut : GET** (décidé le 2026-12-13), comme Observatory : en HEAD, les règles SRI ne peuvent pas s'appliquer et certains serveurs envoient d'autres en-têtes. HEAD reste disponible (`-m HEAD`, `method: HEAD`) ; une config déjà enregistrée garde sa méthode. Le corps n'est lu que pour une réponse HTML, au plus 2 Mio.
+- Les règles HTML (SRI) restent réservées au mode GET.
 
 **Surveillance** : un workflow GitHub Actions hebdomadaire (`observatory-watch.yaml`) récupère la dernière release de mdn/mdn-http-observatory, extrait la table de score de `src/grader/charts.js` et la compare à un instantané versionné (`internal/checker/testdata/observatory-score-table.json`). En cas d'écart, il ouvre (ou met à jour) une issue « Barème Observatory modifié » listant les règles ajoutées, retirées ou modifiées. Aucune modification automatique du code.
 

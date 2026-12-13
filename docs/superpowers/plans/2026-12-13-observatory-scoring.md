@@ -18,7 +18,8 @@
 - Rule descriptions are short English text (they show in CLI, JSON, Excel and GUI as today).
 - Redirect check: **on by default**; `--no-redirect-check`, config `redirect_check` (default `true`), GUI toggle. Off: no redirection rule at all.
 - HSTS preload check: **off by default**; `--hsts-preload-check`, config `hsts_preload_check` (default `false`), GUI toggle. It queries `https://hstspreload.org/api/v2/status?domain=<host>`; help text, README and GUI say that each scanned domain is sent to hstspreload.org. Off: `hsts-preloaded` (+5) is granted on the `preload` + `includeSubDomains` directives, described as "HSTS preload directive (not verified)".
-- `html-not-parseable` is not implemented (listed as ignored in code with its reason). SRI rules stay GET-only.
+- Default method: **GET** (Observatory fetches pages with GET); HEAD stays available with `-m HEAD` or `method: HEAD`. The body is read only for HTML responses, at most 2 MiB.
+- `html-not-parseable` is not implemented (listed as ignored in code with its reason). SRI rules need the body, so they apply only with GET.
 - GUI text in `cmd/sscheck-gui/locales/en.yaml` and `fr.yaml`; regenerate with `go tool nsgo i18n ./cmd/sscheck-gui/locales`.
 - No new module dependency other than promoting `golang.org/x/net` to a direct requirement.
 - Checks before each commit: `go test ./internal/... ./cmd/ ./tools/...`, `go tool nsgo test ./cmd/sscheck-gui/...` when the GUI is touched, `golangci-lint run ./...` (exit code checked, not piped).
@@ -26,9 +27,9 @@
 
 ## Review Focus
 
-1. A target whose port 80 is closed or filtered (HTTPS-only site) or that has an explicit `--port`: the redirect check must give `redirection-not-needed-no-http` (0) or be skipped, never a penalty, and never wait beyond `Timeout`. → Task 7 tests.
-2. hstspreload.org unreachable or slow: the scan still completes within `Timeout`, no bonus, and the HSTS header shows an issue "preload status unavailable". → Task 8 tests.
-3. An existing config file without the new keys: `redirect_check` stays `true`, `hsts_preload_check` stays `false`. → Task 7 and 8 config tests.
+1. A target whose port 80 is closed or filtered (HTTPS-only site) or that has an explicit `--port`: the redirect check must give `redirection-not-needed-no-http` (0) or be skipped, never a penalty, and never wait beyond `Timeout`. → Task 8 tests.
+2. hstspreload.org unreachable or slow: the scan still completes within `Timeout`, no bonus, and the HSTS header shows an issue "preload status unavailable". → Task 9 tests.
+3. An existing config file without the new keys: `redirect_check` stays `true`, `hsts_preload_check` stays `false`. → Task 8 and 9 config tests.
 4. `Set-Cookie` with `samesite=lax` (lower case) is valid; `SameSite=Strictt` or `SameSite=` is invalid. Go's `http.Cookie` hides this, so the raw header is read. → Task 4 tests.
 5. CSP with `http:` only in `img-src` gives −10 (passive), not −20; `https:` alone is not an insecure scheme. → Task 3 tests.
 
@@ -119,7 +120,22 @@
 - [ ] **Step 4: Run** `go test ./internal/checker/` — PASS.
 - [ ] **Step 5: Commit** `feat(checker): invalid Referrer-Policy, HSTS and CORP headers`.
 
-### Task 6: Subresource Integrity with an HTML parser
+### Task 6: GET by default, with a capped body read
+
+**Files:** Modify `internal/config/config.go` (`Default().Method` → `"GET"`), `cmd/root.go` (the `-m/--method` flag default and help), `internal/checker/checker.go` (body read), `README.md` (options and "HEAD vs GET" notes), `cmd/sscheck-gui/locales/{en,fr}.yaml` if a label or hint names HEAD as the default; Test `internal/config/config_test.go`, `cmd/root_test.go`, `internal/checker/checker_test.go`.
+
+**Interfaces:** Produces `const maxBodyBytes = 2 << 20` and `readHTML(resp *http.Response) string` in checker.go: returns the body only when the response's `Content-Type` media type is `text/html` or `application/xhtml+xml`, reading at most `maxBodyBytes` (`io.LimitReader`); anything past the cap is not read and not analysed.
+
+- [ ] **Step 1: Write failing tests**:
+  - `Default().Method == "GET"`; a config file with `method: HEAD` still loads HEAD; with no config file and no `-m`, the CLI scans with GET (httptest server records the method).
+  - `TestReadHTML`: an HTML response returns its body; a `application/pdf` response returns `""` without reading the body (the server's handler sees the client close the connection or the test counts bytes written past headers — assert at most `maxBodyBytes` + one buffer were transferred for a 10 MiB HTML body); a 3 MiB HTML body yields exactly `maxBodyBytes` bytes.
+  - HEAD still works: `-m HEAD` sends HEAD and its 404/405 fallback to GET is unchanged.
+- [ ] **Step 2: Run** — FAIL.
+- [ ] **Step 3: Implement**; SRI keeps using the GET body (now from `readHTML`).
+- [ ] **Step 4: Run** `go test ./internal/... ./cmd/`, `go tool nsgo test ./cmd/sscheck-gui/...` — PASS. Update any GUI test that assumed HEAD as the default.
+- [ ] **Step 5: Commit** `feat: scan with GET by default, reading at most 2 MiB of HTML`.
+
+### Task 7: Subresource Integrity with an HTML parser
 
 **Files:** Modify `internal/checker/scoring.go` (replace `scriptRegex`, `integrityRegex`, `analyzeScriptTags`, `isExternalScript`), `go.mod` (x/net direct); Test `internal/checker/scoring_test.go`.
 
@@ -131,7 +147,7 @@
 - [ ] **Step 4: Run** `go test ./internal/checker/` and `go mod tidy -diff` (no change beyond the direct move) — PASS.
 - [ ] **Step 5: Commit** `feat(checker): Observatory SRI rules with an HTML parser`.
 
-### Task 7: HTTP→HTTPS redirection check
+### Task 8: HTTP→HTTPS redirection check
 
 **Files:**
 - Create: `internal/checker/redirection.go`, `internal/checker/redirection_test.go`
@@ -150,12 +166,12 @@
 - [ ] **Step 4: Run** `go test ./internal/... ./cmd/`, `go tool nsgo test ./cmd/sscheck-gui/...` — PASS.
 - [ ] **Step 5: Commit** `feat: check the HTTP to HTTPS redirection, on by default`.
 
-### Task 8: HSTS preload lookup (opt-in)
+### Task 9: HSTS preload lookup (opt-in)
 
 **Files:**
 - Create: `internal/checker/preload.go`, `internal/checker/preload_test.go`
 - Modify: `internal/checker/checker.go` (`Options.HSTSPreloadCheck bool`; unexported `preloadAPI string` on `Checker`, default `https://hstspreload.org/api/v2/status`), `internal/checker/scoring.go`, `internal/config/config.go` (`HSTSPreloadCheck bool \`yaml:"hsts_preload_check"\``, default `false`), `cmd/root.go` (flag `--hsts-preload-check`, help "Check the HSTS preload list (sends each domain to hstspreload.org)"), `cmd/sscheck-gui/configscreen.go` (toggle `cfg-hsts-preload` with a detail line saying domains go to hstspreload.org), locales en/fr, README
-- Test: config, cmd and GUI tests as in Task 7
+- Test: config, cmd and GUI tests as in Task 8
 
 **Interfaces:** Produces `func (c *Checker) preloaded(host string) (bool, error)`: asks for the host, then each parent domain down to two labels; the host counts when its `status` is `"preloaded"`, a parent when its `status` is `"preloaded"` and `include_subdomains` is true. Answers are cached per `Checker` (safe for concurrent workers).
 
@@ -170,7 +186,7 @@
 - [ ] **Step 4: Run** `go test ./internal/... ./cmd/`, `go tool nsgo test ./cmd/sscheck-gui/...` — PASS.
 - [ ] **Step 5: Commit** `feat: optional HSTS preload list lookup`.
 
-### Task 9: Observatory watch tool and weekly workflow
+### Task 10: Observatory watch tool and weekly workflow
 
 **Files:**
 - Create: `tools/observatory-watch/main.go`, `tools/observatory-watch/table.go`, `tools/observatory-watch/table_test.go`, `tools/observatory-watch/testdata/{charts.js,types.js}` (copies of v1.7.2 from the scratchpad `obs/` folder), `.github/workflows/observatory-watch.yaml`
@@ -184,7 +200,7 @@
 - [ ] **Step 5: Run** `go test ./tools/...` and `go run ./tools/observatory-watch -snapshot internal/checker/testdata/observatory-score-table.json -tag v1.7.2` — exit 0.
 - [ ] **Step 6: Commit** `ci: watch Mozilla Observatory's score table weekly`.
 
-### Task 10: Documentation
+### Task 11: Documentation
 
 **Files:** Modify `README.md` (section "Mozilla Observatory Scoring System": the rule table by Observatory ID with modifiers, the ≥ 90 bonus rule, the two options and the hstspreload.org privacy note, `html-not-parseable` not implemented, the weekly watch), `docs/images/` untouched.
 
