@@ -353,9 +353,15 @@ resNoMatch: No site matches the filter.
 resShown:
   message: "{shown, number} of {total, plural, one {# site} other {# sites}}"
   description: How many sites the filtered table shows, out of all scanned.
-resShowAll:
-  message: "Show all"
-  description: "Button under a header's cut value: shows it whole."
-resShowLess:
-  message: "Show less"
-  description: "Button under a header's whole value: cuts it again."
+resValueView:
+  message: "View whole value"
+  description: "Button under a header's long value, cut to three lines: opens a window showing it whole."
+resValueCopy:
+  message: "Copy"
+  description: "Button of the header value window: copies the whole value."
+resValueCopied:
+  message: "Copied"
+  description: "The Copy button of the header value window once the value is on the clipboard."
+resValueClose:
+  message: "Close"
+  description: "Button of the header value window: closes it."

@@ -25,9 +25,10 @@ const (
 	maxDetailWidth = 520
 )
 
-// collapsedLines is how many lines of a header's value show before "Show
-// all"; longValue is the length from which a value is taken to need it (a
-// line holds some 40 characters of the panel's monospace caption).
+// collapsedLines is how many lines of a long header's value show in the
+// panel, over a button opening it whole in a window; longValue is the
+// length from which a value is taken to be long (a line holds some 40
+// characters of the panel's monospace caption).
 const (
 	collapsedLines = 3
 	longValue      = 100
@@ -692,8 +693,8 @@ func (b *rowBuilder) headers(list []checker.HeaderInfo, withValue bool) []core.N
 
 // entry is a header's row: its name on a line of its own, with a check or,
 // when it has issues, a warning; the value under it in monospace, cut to
-// collapsedLines with a toggle when long, whole in the tooltip; then each
-// issue on its own line.
+// collapsedLines when long, with a button opening a window that shows it
+// whole; then each issue on its own line.
 func (b *rowBuilder) entry(name, value string, issues []string, mono bool) core.Node {
 	cx := b.cx
 	colors := ui.ColorsOf(cx)
@@ -712,52 +713,43 @@ func (b *rowBuilder) entry(name, value string, issues []string, mono bool) core.
 			}},
 	}}
 	kids := []core.Node{nameRow}
-	var tip []core.Node
 	if value != "" {
-		expanded := core.NewSignal(cx, false)
 		long := len(value) > longValue
 		style := core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 		if mono {
 			style.FontFamily = core.FontMonospace
 		}
-		kids = append(kids, core.Dynamic(func(cx *core.Scope) core.Node {
-			lines := collapsedLines
-			if expanded.Get() {
-				lines = 0
-			}
-			return core.Text{TestID: fmt.Sprintf("detail-value-%d", i), Content: value, MaxLines: lines, Selectable: core.SelectableOn,
-				Style: style, StyleFunc: func() core.Style {
-					return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()})
-				}}
-		}))
+		lines := 0
 		if long {
-			kids = append(kids, core.View{TestID: fmt.Sprintf("detail-more-%d", i), Role: core.RoleButton,
-				Focusable: func() bool { return true },
-				LabelFunc: func() string {
-					if expanded.Get() {
-						return locales.ResShowLess(cx)
-					}
-					return locales.ResShowAll(cx)
-				},
-				OnPress: func(core.PressEvent) { expanded.Update(func(v bool) bool { return !v }) },
-				Style:   core.Style{AlignSelf: core.AlignStart, CornerRadius: 4}.Merge(pointer),
-				Children: []core.Node{core.Text{ContentFunc: func() string {
-					if expanded.Get() {
-						return locales.ResShowLess(cx)
-					}
-					return locales.ResShowAll(cx)
-				}, StyleFunc: func() core.Style {
-					return ui.TypeCaption.Merge(core.Style{Color: colors.Accent(), FontWeight: ui.Semibold})
-				}}}})
+			lines = collapsedLines
 		}
-		tip = append(tip, valueTooltip(cx, value))
+		kids = append(kids, core.Text{TestID: fmt.Sprintf("detail-value-%d", i), Content: value, MaxLines: lines, Selectable: core.SelectableOn,
+			Style: style, StyleFunc: func() core.Style {
+				return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()})
+			}})
+		if long {
+			open := core.NewSignal(cx, false)
+			kids = append(kids, core.View{TestID: fmt.Sprintf("detail-view-%d", i), Role: core.RoleButton,
+				Focusable: func() bool { return true },
+				LabelFunc: func() string { return locales.ResValueView(cx) },
+				OnPress:   func(core.PressEvent) { open.Set(true) },
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, AlignSelf: core.AlignStart,
+					CornerRadius: 4, Margin: core.Edges{Top: 2}}.Merge(pointer),
+				Children: []core.Node{
+					ui.Icon(lucide.Maximize2, 12, colors.Accent),
+					core.Text{ContentFunc: func() string { return locales.ResValueView(cx) }, StyleFunc: func() core.Style {
+						return ui.TypeCaption.Merge(core.Style{Color: colors.Accent(), FontWeight: ui.Semibold})
+					}},
+				}},
+				valueDialog(cx, i, name, value, issues, open))
+		}
 	}
-	return b.entryRow(core.View{Style: core.Style{Gap: 3}, Children: kids}, issues, tip...)
+	return b.entryRow(core.View{Style: core.Style{Gap: 3}, Children: kids}, issues)
 }
 
 // entryRow is a row of content over its issues, each on a line of its own
-// with a warning icon, the row's tooltip being tip when there is one.
-func (b *rowBuilder) entryRow(content core.Node, issues []string, tip ...core.Node) core.Node {
+// with a warning icon.
+func (b *rowBuilder) entryRow(content core.Node, issues []string) core.Node {
 	kids := []core.Node{}
 	if content != nil {
 		kids = append(kids, content)
@@ -769,21 +761,7 @@ func (b *rowBuilder) entryRow(content core.Node, issues []string, tip ...core.No
 			b.text(issue, b.tone("warn"), true, false),
 		}})
 	}
-	v := core.View{Style: core.Style{Gap: 4}, Children: kids}
-	if len(tip) > 0 {
-		v.Tooltip = tip[0]
-	}
-	return v
-}
-
-// valueTooltip shows a value whole.
-func valueTooltip(cx *core.Scope, value string) core.Node {
-	colors := ui.ColorsOf(cx)
-	return core.View{Style: core.Style{CornerRadius: 4, Padding: core.Symmetric(4, 8), MaxWidth: core.Pt(420)},
-		StyleFunc: func() core.Style { return core.Style{Background: colors.Text()} },
-		Children: []core.Node{core.Text{Content: value, StyleFunc: func() core.Style {
-			return ui.TypeCaption.Merge(core.Style{Color: colors.Background(), FontFamily: core.FontMonospace})
-		}}}}
+	return core.View{Style: core.Style{Gap: 4}, Children: kids}
 }
 
 // missing are the rows of the headers the site lacks: a cross and the name.

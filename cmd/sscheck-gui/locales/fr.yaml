@@ -331,5 +331,7 @@ resFilterAll: Toutes
 resFilterErrors: Erreurs
 resNoMatch: Aucun site ne correspond au filtre.
 resShown: "{shown, number} sur {total, plural, one {# site} other {# sites}}"
-resShowAll: "Afficher tout"
-resShowLess: "Réduire"
+resValueView: "Voir la valeur complète"
+resValueCopy: "Copier"
+resValueCopied: "Copié"
+resValueClose: "Fermer"

@@ -65,31 +65,70 @@ func githubApp(t *testing.T) *nsgotest.App {
 	return app
 }
 
-func TestDetailValueIsCutAndExpands(t *testing.T) {
+func TestDetailLongValueOpensAWindow(t *testing.T) {
 	app := githubApp(t)
 	value := app.Find("id:detail-value-0")
 	if value.MaxLines != 3 {
 		t.Fatalf("long value MaxLines = %d, want 3", value.MaxLines)
 	}
-	app.Press("id:detail-more-0")
+	// No tooltip: hovering the value shows it no second time.
+	app.Hover("id:detail-value-0")
 	app.Settle()
-	if got := app.Find("id:detail-value-0").MaxLines; got != 0 {
-		t.Errorf("expanded value MaxLines = %d, want none", got)
+	if n := len(app.QueryMounted("text:" + longCSP())); n != 1 {
+		t.Errorf("hovering the value mounted it %d times, want 1 (no tooltip)", n)
 	}
-	if !strings.Contains(textsOf(app.Find("id:detail-more-0")), "Show less") {
-		t.Errorf("toggle = %q, want Show less", textsOf(app.Find("id:detail-more-0")))
+	if len(app.QueryMounted("id:detail-dialog-0")) != 0 {
+		t.Fatalf("window open before the button is pressed")
 	}
-	app.Press("id:detail-more-0")
+	app.Press("id:detail-view-0")
 	app.Settle()
-	if got := app.Find("id:detail-value-0").MaxLines; got != 3 {
-		t.Errorf("collapsed again MaxLines = %d, want 3", got)
+	dialog := app.FindMounted("id:detail-dialog-0")
+	if !strings.Contains(textsOf(dialog), "Content-Security-Policy") {
+		t.Errorf("window title = %q, want the header name", textsOf(dialog))
 	}
-	if !strings.Contains(textsOf(app.Find("id:detail-more-0")), "Show all") {
-		t.Errorf("toggle = %q, want Show all", textsOf(app.Find("id:detail-more-0")))
+	// A CSP is shown one directive per row, its name apart from its sources.
+	if got := app.FindMounted("id:detail-dialog-0-key-0").Text; got != "default-src" {
+		t.Errorf("first directive = %q, want default-src", got)
 	}
-	// A short value has no toggle.
-	if len(app.QueryMounted("id:detail-more-2")) != 0 {
-		t.Errorf("short value has a toggle")
+	if got := app.FindMounted("id:detail-dialog-0-rest-0").Text; got != "'none'" {
+		t.Errorf("first sources = %q, want 'none'", got)
+	}
+	if n := len(app.QueryMounted("id:detail-dialog-0-key-12")); n != 1 {
+		t.Errorf("13 directives expected, the 13th mounted %d times", n)
+	}
+	app.Press("id:detail-dialog-0-copy")
+	app.Settle()
+	if app.Clipboard != longCSP() {
+		t.Errorf("clipboard = %q, want the whole value", app.Clipboard)
+	}
+	app.Press("id:detail-dialog-0-close")
+	app.Settle()
+	if len(app.QueryMounted("id:detail-dialog-0")) != 0 {
+		t.Errorf("window still open after Close")
+	}
+	// A short value has no button.
+	if len(app.QueryMounted("id:detail-view-2")) != 0 {
+		t.Errorf("short value has a button")
+	}
+}
+
+func TestValueParts(t *testing.T) {
+	tests := []struct {
+		name, value string
+		want        []valuePart
+	}{
+		{"Content-Security-Policy", "default-src 'self';  script-src 'self' https://a.example ;; upgrade-insecure-requests",
+			[]valuePart{{"default-src", "'self'"}, {"script-src", "'self' https://a.example"}, {"upgrade-insecure-requests", ""}}},
+		{"content-security-policy-report-only", "img-src *", []valuePart{{"img-src", "*"}}},
+		{"Permissions-Policy", "camera=(), geolocation=(self \"https://a.example\")",
+			[]valuePart{{"camera", "()"}, {"geolocation", "(self \"https://a.example\")"}}},
+		{"Strict-Transport-Security", "max-age=31536000; includeSubDomains", nil},
+	}
+	for _, tt := range tests {
+		got := valueParts(tt.name, tt.value)
+		if fmt.Sprint(got) != fmt.Sprint(tt.want) {
+			t.Errorf("valueParts(%q, %q) = %v, want %v", tt.name, tt.value, got, tt.want)
+		}
 	}
 }
 
