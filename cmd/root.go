@@ -28,27 +28,28 @@ import (
 
 var (
 	// Flags
-	port            string
-	cookie          string
-	customHeaders   []string
-	disableSSL      bool
-	method          string
-	jsonOutput      bool
-	showInfo        bool
-	showCache       bool
-	showDeprecated  bool
-	showCookies     bool
-	showCORS        bool
-	proxyURL        string
-	hostsFile       string
-	timeout         int
-	followRedirects bool
-	interactive     bool
-	workers         int
-	noSummary       bool
-	noRedirectCheck bool
-	configPath      string
-	xlsxPath        string
+	port             string
+	cookie           string
+	customHeaders    []string
+	disableSSL       bool
+	method           string
+	jsonOutput       bool
+	showInfo         bool
+	showCache        bool
+	showDeprecated   bool
+	showCookies      bool
+	showCORS         bool
+	proxyURL         string
+	hostsFile        string
+	timeout          int
+	followRedirects  bool
+	interactive      bool
+	workers          int
+	noSummary        bool
+	noRedirectCheck  bool
+	hstsPreloadCheck bool
+	configPath       string
+	xlsxPath         string
 )
 
 var rootCmd = &cobra.Command{
@@ -176,6 +177,9 @@ func registerFlags(cmd *cobra.Command) {
 	cmd.Flags().IntVarP(&workers, "workers", "w", 10, "Number of concurrent workers")
 	cmd.Flags().
 		BoolVar(&noRedirectCheck, "no-redirect-check", false, "Skip the HTTP to HTTPS redirection check")
+	cmd.Flags().
+		BoolVar(&hstsPreloadCheck, "hsts-preload-check", false,
+			"Check the HSTS preload list (sends each domain to hstspreload.org)")
 	cmd.Flags().BoolVar(&noSummary, "no-summary", false, "Disable score summary table")
 	cmd.Flags().StringVar(&xlsxPath, "xlsx", "", "Write the results to an Excel (.xlsx) file")
 }
@@ -244,6 +248,9 @@ func resolveConfig(cmd *cobra.Command) (config.Config, error) {
 	}
 	if f.Changed("no-redirect-check") {
 		cfg.RedirectCheck = !noRedirectCheck
+	}
+	if f.Changed("hsts-preload-check") {
+		cfg.HSTSPreloadCheck = hstsPreloadCheck
 	}
 	if f.Changed("workers") {
 		cfg.Workers = workers

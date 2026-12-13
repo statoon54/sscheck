@@ -150,6 +150,18 @@ func TestRedirectCheckToggleSaves(t *testing.T) {
 	}
 }
 
+func TestHSTSPreloadToggleSaves(t *testing.T) {
+	path := tempConfig(t)
+	app := openConfig(t, path)
+	app.Find("text:Off by default. When on, each scanned domain is sent to hstspreload.org, a third party.")
+	app.Press("id:cfg-hsts-preload")
+	app.Press("id:cfg-save")
+	app.WaitFor("text:Configuration saved", 5*time.Second)
+	if !mustLoad(t, path).HSTSPreloadCheck {
+		t.Error("hsts_preload_check still false after switching it on")
+	}
+}
+
 func TestHeadersEditable(t *testing.T) {
 	path := tempConfig(t)
 	app := openConfig(t, path)

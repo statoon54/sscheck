@@ -37,6 +37,9 @@ type Options struct {
 	ShowRedirection bool
 	FollowRedirects bool
 	RedirectCheck   bool
+	// HSTSPreloadCheck asks hstspreload.org whether each scanned domain is in
+	// the HSTS preload list. It sends the domains to a third party.
+	HSTSPreloadCheck bool
 }
 
 // Result contains the analysis result for a target
@@ -69,6 +72,10 @@ type Result struct {
 	// redirectRule is the Observatory rule ID of the HTTP to HTTPS redirection
 	// check, empty when the check did not run.
 	redirectRule string
+	// preloaded is set when the preload list lookup found the host; preloadErr
+	// when the lookup failed, preloadChecked when the check was on and ran.
+	preloaded, preloadErr bool
+	preloadChecked        bool
 }
 
 // Checker is the main security header checker
@@ -78,11 +85,21 @@ type Checker struct {
 	// verification is already disabled.
 	insecure *http.Client
 	opts     *Options
+
+	// The preload lookup: a client of its own, never given the user's
+	// credentials, the API URL, and the answers so far.
+	preloadClient *http.Client
+	preloadAPI    string
+	preload       preloadCache
 }
 
 // New creates a new Checker instance
 func New(opts *Options) *Checker {
-	c := &Checker{opts: opts, client: newClient(opts, opts.DisableSSL)}
+	c := &Checker{opts: opts, client: newClient(opts, opts.DisableSSL), preloadAPI: defaultPreloadAPI}
+	if opts.HSTSPreloadCheck {
+		// hstspreload.org's certificate is always verified, whatever the scan does.
+		c.preloadClient = newClient(opts, false)
+	}
 	// Through an https proxy, a transport that skips verification would skip
 	// the proxy's too, and send it its credentials: no unverified retry.
 	if !opts.DisableSSL && !httpsProxy(opts.ProxyURL) {
@@ -332,6 +349,14 @@ func (c *Checker) Check(target string) *Result {
 	// Check if HTTPS
 	isHTTPS := strings.HasPrefix(result.EffectiveURL, "https://")
 
+	// HSTS preload list (opt-in): Observatory looks the scanned site up, not the final URL.
+	if c.opts.HSTSPreloadCheck && isHTTPS {
+		if parsed, err := url.Parse(target); err == nil {
+			listed, err := c.preloaded(parsed.Hostname())
+			result.preloaded, result.preloadErr, result.preloadChecked = listed, err != nil, true
+		}
+	}
+
 	// Create a copy of security headers to work with
 	secHeaders := make(map[string]string)
 	maps.Copy(secHeaders, SecurityHeaders)
@@ -367,6 +392,9 @@ func (c *Checker) Check(target string) *Result {
 				}
 			case "strict-transport-security":
 				issues := analyzeHSTS(value)
+				if result.preloadErr {
+					issues = append(issues, "preload status unavailable")
+				}
 				if len(issues) > 0 {
 					if hasHSTSError(issues) {
 						info.Status = severityError

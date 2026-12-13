@@ -46,7 +46,7 @@ var scoreTable = map[string]rule{
 	"referrer-policy-not-implemented":                                  {0, "Referrer-Policy not implemented"},
 	"referrer-policy-unsafe":                                           {-5, "Referrer-Policy unsafe"},
 	"referrer-policy-header-invalid":                                   {-5, "Referrer-Policy invalid"},
-	"hsts-preloaded":                                                   {5, "HSTS preload (bonus)"},
+	ruleHSTSPreloaded:                                                  {5, "HSTS preload (bonus)"},
 	ruleHSTSLongEnough:                                                 {0, "HSTS max-age at least six months"},
 	"hsts-implemented-max-age-less-than-six-months":                    {-10, "HSTS max-age too short"},
 	"hsts-not-implemented":                                             {-20, "HSTS missing"},
@@ -99,6 +99,23 @@ const minimumScoreForExtraCredit = 90
 type scorer struct {
 	result  *Result
 	bonuses []string
+	// notes replace the table's description of a rule for this Result.
+	notes map[string]string
+}
+
+// describe gives the rule id a description of its own for this Result.
+func (s *scorer) describe(id, description string) {
+	if s.notes == nil {
+		s.notes = map[string]string{}
+	}
+	s.notes[id] = description
+}
+
+func (s *scorer) description(id string) string {
+	if d, ok := s.notes[id]; ok {
+		return d
+	}
+	return scoreTable[id].Description
 }
 
 // add records a rule by its Observatory ID. Penalties apply at once, bonuses
@@ -111,7 +128,7 @@ func (s *scorer) add(id string) {
 	}
 	switch {
 	case r.Modifier < 0:
-		s.result.ScoreRules = append(s.result.ScoreRules, ScoreRule{ID: id, Description: r.Description, Modifier: r.Modifier, Applied: true})
+		s.result.ScoreRules = append(s.result.ScoreRules, ScoreRule{ID: id, Description: s.description(id), Modifier: r.Modifier, Applied: true})
 		s.result.Score += r.Modifier
 	case r.Modifier > 0:
 		s.bonuses = append(s.bonuses, id)
@@ -127,7 +144,7 @@ func (s *scorer) finish() {
 	applied := s.result.Score >= minimumScoreForExtraCredit
 	for _, id := range s.bonuses {
 		r := scoreTable[id]
-		s.result.ScoreRules = append(s.result.ScoreRules, ScoreRule{ID: id, Description: r.Description, Modifier: r.Modifier, Applied: applied})
+		s.result.ScoreRules = append(s.result.ScoreRules, ScoreRule{ID: id, Description: s.description(id), Modifier: r.Modifier, Applied: applied})
 		if applied {
 			s.result.Score += r.Modifier
 		}

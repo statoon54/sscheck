@@ -36,7 +36,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 	if hstsPresent {
 		hstsValue = hstsHeader.Value
 	}
-	if id := cookieRule(result.Cookies, hstsPasses(hstsValue, hstsPresent, isHTTPS) && !result.certInvalid); id != "" {
+	if id := cookieRule(result.Cookies, (hstsPasses(hstsValue, hstsPresent, isHTTPS) && !result.certInvalid) || result.preloaded); id != "" {
 		sc.add(id)
 	}
 
@@ -65,14 +65,19 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 		// Upstream tests responses.https, whatever the final URL is.
 		hstsID = ruleHSTSInvalidCert
 	}
-	sc.add(hstsID)
-	// Preload bonus (applied only if score >= 90); the list lookup comes later.
-	if hstsID != ruleHSTSInvalid && hstsID != ruleHSTSInvalidCert && isHTTPS && hstsPresent {
-		value := strings.ToLower(hstsValue)
-		if strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains") {
-			sc.add("hsts-preloaded")
-		}
+	switch {
+	case result.preloaded:
+		// On the preload list (verified): overrides everything else, even an
+		// untrusted certificate, as upstream does.
+		hstsID = ruleHSTSPreloaded
+	case !result.preloadChecked && hstsID == ruleHSTSLongEnough &&
+		hasPreloadDirectives(hstsValue):
+		// Check off: the directives are the only evidence, and only a valid
+		// policy over a trusted certificate can claim them.
+		hstsID = ruleHSTSPreloaded
+		sc.describe(hstsID, "HSTS preload directive (not verified)")
 	}
+	sc.add(hstsID)
 
 	// X-Content-Type-Options scoring
 	xctoHeader := getHeaderByName(result.PresentHeaders, "X-Content-Type-Options")
@@ -383,6 +388,13 @@ func cspRule(csp, reportOnly string, metas []string, https bool) string {
 	return result
 }
 
+// hasPreloadDirectives reports whether an HSTS header carries both the
+// preload and includeSubDomains directives that hstspreload.org requires.
+func hasPreloadDirectives(value string) bool {
+	value = strings.ToLower(value)
+	return strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains")
+}
+
 // hstsPasses reports whether the site has an HSTS policy lasting at least six
 // months, which is what Observatory's cookies test calls "protected by HSTS":
 // strictTransportSecurityTest(...).pass. Only a header received over HTTPS
@@ -430,6 +442,7 @@ func hstsRule(value string, present, https bool) string {
 const (
 	ruleHSTSInvalid     = "hsts-header-invalid"
 	ruleHSTSInvalidCert = "hsts-invalid-cert"
+	ruleHSTSPreloaded   = "hsts-preloaded"
 	ruleHSTSLongEnough  = "hsts-implemented-max-age-at-least-six-months"
 	valueCrossOrigin    = "cross-origin"
 )

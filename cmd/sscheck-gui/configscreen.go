@@ -203,9 +203,12 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 					OnChange: func(v string) { f.edit(func(c *config.Config) { set(c, v) }) }}}},
 		}
 	}
-	toggle := func(id string, title func() string, value func() bool, set func(*config.Config, bool)) core.Node {
-		return ui.FormRow{TitleFunc: title, Control: ui.Switch{TestID: id, LabelFunc: title, Checked: value,
+	toggleDetail := func(id string, title, detail func() string, value func() bool, set func(*config.Config, bool)) core.Node {
+		return ui.FormRow{TitleFunc: title, DetailFunc: detail, Control: ui.Switch{TestID: id, LabelFunc: title, Checked: value,
 			OnChange: func(v bool) { f.edit(func(c *config.Config) { set(c, v) }) }}}
+	}
+	toggle := func(id string, title func() string, value func() bool, set func(*config.Config, bool)) core.Node {
+		return toggleDetail(id, title, nil, value, set)
 	}
 	check := func(id string, title func() string, value func() bool, set func(*config.Config, bool)) core.Node {
 		return core.View{Style: core.Style{Padding: core.Symmetric(8, 12)}, Children: []core.Node{
@@ -266,6 +269,13 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 				func() string { return locales.CfgRedirectCheck(cx) },
 				func() bool { return get().RedirectCheck },
 				func(c *config.Config, v bool) { c.RedirectCheck = v },
+			),
+			toggleDetail(
+				"cfg-hsts-preload",
+				func() string { return locales.CfgHSTSPreload(cx) },
+				func() string { return locales.CfgHSTSPreloadDetail(cx) },
+				func() bool { return get().HSTSPreloadCheck },
+				func(c *config.Config, v bool) { c.HSTSPreloadCheck = v },
 			),
 			toggle(
 				"cfg-disable-ssl",

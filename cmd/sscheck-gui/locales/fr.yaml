@@ -39,6 +39,8 @@ cfgPort: Port
 cfgProxy: Proxy
 cfgFollow: Suivre les redirections
 cfgRedirectCheck: Vérifier la redirection HTTP vers HTTPS
+cfgHSTSPreload: Vérifier la liste de préchargement HSTS (envoie chaque domaine à hstspreload.org)
+cfgHSTSPreloadDetail: Désactivé par défaut. Une fois activé, chaque domaine analysé est envoyé à hstspreload.org, un service tiers.
 cfgDisableSSL: Désactiver la vérification TLS
 cfgCookie: Cookie
 cfgHeaders: En-têtes personnalisés

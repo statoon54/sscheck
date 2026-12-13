@@ -95,6 +95,7 @@ Flags:
   -i, --interactive          Run in interactive mode with TUI
   -j, --json                 Output results in JSON format
   -m, --method string        HTTP method to use (GET, HEAD, POST, PUT, DELETE) (default "GET")
+      --hsts-preload-check   Check the HSTS preload list (sends each domain to hstspreload.org)
       --no-redirect-check    Skip the HTTP to HTTPS redirection check
       --no-summary           Disable score summary table
   -p, --port string          Set a custom port to connect to
@@ -244,6 +245,7 @@ timeout: 10            # request timeout in seconds, 1-300
 method: GET            # GET, HEAD, POST, PUT or DELETE
 follow_redirects: true
 redirect_check: true   # HTTP to HTTPS redirection check (one more request per host; a scan can take up to about twice the timeout)
+hsts_preload_check: false # opt-in: sends each scanned domain to hstspreload.org (a third party) to read the HSTS preload list
 disable_ssl: false     # skip TLS certificate validation
 port: ""               # custom port, empty or 1-65535
 proxy: ""              # http://, https:// or socks5:// URL
@@ -264,6 +266,8 @@ Every key is optional: a missing key keeps its default, and unknown keys are ign
 **Precedence:** command-line flags > config file > defaults. Only flags you pass explicitly override the file; headers given with `-H` are added to the `headers` of the file (the flag wins for the same name). An unreadable or invalid file stops the CLI with an error and exit code 1, there is no silent fallback. Only the file is validated, flag values keep their historical behavior. Options that only make sense on the command line (`--json`, `-i`, `--hfile`, `--xlsx`) are not part of the file.
 
 **The file may contain secrets.** The `cookie` and the `headers` (for example `Authorization`) often hold tokens. sscheck writes the file atomically with permissions `0600` and creates its directory with `0700`; keep it that way, do not commit it and do not share it.
+
+**HSTS preload list (opt-in, sends data to a third party).** With `--hsts-preload-check` (config `hsts_preload_check`, GUI toggle), every scanned domain is sent to `https://hstspreload.org/api/v2/status` to learn whether it is in Chromium's preload list, as Observatory does with its own copy of the list. It is the only feature that sends the scanned domains to a third party, which is why it is off by default; nothing is sent otherwise. A preloaded site gets `hsts-preloaded` (+5) whatever its header says, even with an untrusted certificate, and its HTTP to HTTPS redirections are scored `redirection-all-redirects-preloaded` when every host of the chain is preloaded. The lookup uses the proxy and the timeout, never the `cookie` or the custom `headers`, and answers are cached for the run. If hstspreload.org does not answer, there is no bonus and the HSTS header shows "preload status unavailable". IP addresses are never sent.
 
 **Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. Through an `https://` proxy, certificate errors are never retried without verification (the proxy would not be verified either). With `--disable-ssl`, certificates are not judged at all and credentials are sent as before.
 
@@ -320,7 +324,7 @@ Each target receives a **score (0-145+)** and a **grade (A+ to F)** based on sec
 
 - All cookies secure + HttpOnly + SameSite: **+5**
 - Private referrer policy (no-referrer, strict-origin, etc.): **+5**
-- HSTS with `preload` + `includeSubDomains`: **+5**
+- HSTS preloaded (`hsts-preloaded`): **+5**, see the HSTS preload list below
 - X-Frame-Options present or CSP frame-ancestors: **+5**
 - Cross-Origin-Resource-Policy same-origin/same-site: **+10**
 
@@ -366,7 +370,7 @@ $ sscheck github.com
 - Validates `max-age` (minimum 6 months / 15768000 seconds)
 - Detects `max-age=0` which disables HSTS
 - Warns if `preload` is set without `includeSubDomains`
-- **Bonus**: +5 points for `preload` + `includeSubDomains` (HSTS preload list eligible)
+- **Bonus**: +5 points when the site is preloaded. By default (no lookup) the bonus is granted on the `preload` + `includeSubDomains` directives of a valid policy and described as "HSTS preload directive (not verified)"
 
 ### Cookie Security (`--cookies`)
 

@@ -81,10 +81,28 @@ func TestRedirectionRule(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := redirectionRule(start, tt.hops, tt.err, tt.certErr); got != tt.want {
+			if got := redirectionRule(start, tt.hops, tt.err, tt.certErr, false); got != tt.want {
 				t.Errorf("redirectionRule() = %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRedirectionRulePreloaded(t *testing.T) {
+	start := mustURL(t, "http://example.com/")
+	hops := []hop{{URL: start, Status: 301}, {URL: mustURL(t, "https://example.com/"), Status: 200}}
+	if got := redirectionRule(start, hops, nil, false, true); got != "redirection-all-redirects-preloaded" {
+		t.Errorf("preloaded chain: %q", got)
+	}
+	if got := redirectionRule(start, hops[:1], nil, false, true); got != "redirection-all-redirects-preloaded" {
+		t.Errorf("preloaded, no redirection: %q", got)
+	}
+	// As Observatory: no answer or an untrusted certificate come first.
+	if got := redirectionRule(start, hops, nil, true, true); got != "redirection-invalid-cert" {
+		t.Errorf("preloaded with a bad certificate: %q", got)
+	}
+	if got := redirectionRule(start, nil, errors.New("refused"), false, true); got != "redirection-not-needed-no-http" {
+		t.Errorf("preloaded without http: %q", got)
 	}
 }
 

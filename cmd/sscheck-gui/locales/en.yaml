@@ -99,6 +99,8 @@ cfgProxy:
   description: Configuration field, the URL of the proxy to go through.
 cfgFollow: Follow redirects
 cfgRedirectCheck: Check the HTTP to HTTPS redirection
+cfgHSTSPreload: Check the HSTS preload list (sends each domain to hstspreload.org)
+cfgHSTSPreloadDetail: Off by default. When on, each scanned domain is sent to hstspreload.org, a third party.
 cfgDisableSSL: Disable TLS verification
 cfgCookie: Cookie
 cfgHeaders: Custom headers

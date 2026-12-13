@@ -30,12 +30,14 @@ type Config struct {
 	DisableSSL      bool              `yaml:"disable_ssl"`
 	FollowRedirects bool              `yaml:"follow_redirects"`
 	RedirectCheck   bool              `yaml:"redirect_check"` // HTTP to HTTPS redirection check
-	ShowInfo        bool              `yaml:"show_info"`
-	ShowCache       bool              `yaml:"show_cache"`
-	ShowDeprecated  bool              `yaml:"show_deprecated"`
-	ShowCookies     bool              `yaml:"show_cookies"`
-	ShowCORS        bool              `yaml:"show_cors"`
-	NoSummary       bool              `yaml:"no_summary"`
+	// HSTSPreloadCheck sends each scanned domain to hstspreload.org.
+	HSTSPreloadCheck bool `yaml:"hsts_preload_check"`
+	ShowInfo         bool `yaml:"show_info"`
+	ShowCache        bool `yaml:"show_cache"`
+	ShowDeprecated   bool `yaml:"show_deprecated"`
+	ShowCookies      bool `yaml:"show_cookies"`
+	ShowCORS         bool `yaml:"show_cors"`
+	NoSummary        bool `yaml:"no_summary"`
 }
 
 // ValidationError reports the first invalid field, named as in the YAML file.
@@ -165,20 +167,21 @@ func (c Config) Validate() error { //nolint:gocritic // value receiver by design
 // Options converts the configuration to checker options.
 func (c Config) Options() checker.Options { //nolint:gocritic // value receiver by design
 	return checker.Options{
-		CustomHeaders:   maps.Clone(c.Headers),
-		Port:            c.Port,
-		Cookie:          c.Cookie,
-		Method:          strings.ToUpper(c.Method),
-		ProxyURL:        c.Proxy,
-		Timeout:         c.Timeout,
-		Workers:         c.Workers,
-		DisableSSL:      c.DisableSSL,
-		ShowInfo:        c.ShowInfo,
-		ShowCache:       c.ShowCache,
-		ShowDeprecated:  c.ShowDeprecated,
-		ShowCookies:     c.ShowCookies,
-		ShowCORS:        c.ShowCORS,
-		FollowRedirects: c.FollowRedirects,
-		RedirectCheck:   c.RedirectCheck,
+		CustomHeaders:    maps.Clone(c.Headers),
+		Port:             c.Port,
+		Cookie:           c.Cookie,
+		Method:           strings.ToUpper(c.Method),
+		ProxyURL:         c.Proxy,
+		Timeout:          c.Timeout,
+		Workers:          c.Workers,
+		DisableSSL:       c.DisableSSL,
+		ShowInfo:         c.ShowInfo,
+		ShowCache:        c.ShowCache,
+		ShowDeprecated:   c.ShowDeprecated,
+		ShowCookies:      c.ShowCookies,
+		ShowCORS:         c.ShowCORS,
+		FollowRedirects:  c.FollowRedirects,
+		RedirectCheck:    c.RedirectCheck,
+		HSTSPreloadCheck: c.HSTSPreloadCheck,
 	}
 }

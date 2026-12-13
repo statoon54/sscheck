@@ -36,6 +36,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c.Port = "8443"
 	c.ShowCORS = true
 	c.RedirectCheck = false
+	c.HSTSPreloadCheck = true
 	if err := Save(path, c); err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func TestLoadPartialFileKeepsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Workers != 25 || got.Method != "GET" || got.Timeout != 10 || !got.FollowRedirects || !got.RedirectCheck {
+	if got.Workers != 25 || got.Method != "GET" || got.Timeout != 10 || !got.FollowRedirects || !got.RedirectCheck || got.HSTSPreloadCheck {
 		t.Fatalf("unexpected config %+v", got)
 	}
 }

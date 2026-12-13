@@ -298,6 +298,33 @@ func TestResolveConfigRedirectCheck(t *testing.T) {
 	}
 }
 
+func TestResolveConfigHSTSPreloadCheck(t *testing.T) {
+	cfg, err := resolveWith(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HSTSPreloadCheck {
+		t.Error("HSTSPreloadCheck = true by default, want false")
+	}
+	cfg, err = resolveWith(t, "", "--hsts-preload-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.HSTSPreloadCheck {
+		t.Error("--hsts-preload-check was ignored")
+	}
+	cfg, err = resolveWith(t, "hsts_preload_check: true\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.HSTSPreloadCheck {
+		t.Error("hsts_preload_check: true in the file was ignored")
+	}
+	if !cfg.Options().HSTSPreloadCheck {
+		t.Error("the option does not reach the checker")
+	}
+}
+
 func TestResolveConfigFlagsNotValidated(t *testing.T) {
 	cfg, err := resolveWith(t, "", "-m", "OPTIONS", "-w", "0", "--port", "abc")
 	if err != nil {

@@ -55,16 +55,18 @@ func certErrorText(err error) string {
 // redirectionRule returns the Observatory rule ID of the redirection test
 // (redirection.js v1.7.2). hops is the chain of responses starting with the
 // request for start, err the failure that ended the chain (nothing answered
-// over HTTP) and certErr whether a certificate on the chain was not trusted.
-func redirectionRule(start *url.URL, hops []hop, err error, certErr bool) string {
+// over HTTP), certErr whether a certificate on the chain was not trusted and
+// allPreloaded whether every host of the chain is in the HSTS preload list.
+func redirectionRule(start *url.URL, hops []hop, err error, certErr, allPreloaded bool) string {
 	switch {
 	case err != nil || len(hops) == 0:
 		return "redirection-not-needed-no-http"
 	case certErr:
 		return "redirection-invalid-cert"
 	}
-	// redirection-all-redirects-preloaded goes here (it needs the HSTS
-	// preload list): when every hop's host is preloaded.
+	if allPreloaded {
+		return "redirection-all-redirects-preloaded"
+	}
 	last := hops[len(hops)-1].URL
 	switch {
 	case len(hops) == 1:
@@ -109,7 +111,9 @@ func (c *Checker) checkRedirection(host, path string) (rule, certMsg string) {
 			certMsg = certErrorText(origErr)
 		}
 	}
-	return redirectionRule(start, hops, err, certErr), certMsg
+	// Only with the preload check on, and only when the chain can be judged.
+	allPreloaded := c.opts.HSTSPreloadCheck && err == nil && !certErr && c.allPreloaded(hops)
+	return redirectionRule(start, hops, err, certErr, allPreloaded), certMsg
 }
 
 // followHTTP requests start with GET and follows redirects by hand, up to

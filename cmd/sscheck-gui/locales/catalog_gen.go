@@ -473,6 +473,8 @@ const (
 	textCfgProxy
 	textCfgFollow
 	textCfgRedirectCheck
+	textCfgHSTSPreload
+	textCfgHSTSPreloadDetail
 	textCfgDisableSSL
 	textCfgCookie
 	textCfgHeaders
@@ -587,6 +589,8 @@ var keyOfText = [numTexts]string{
 	"cfgProxy",
 	"cfgFollow",
 	"cfgRedirectCheck",
+	"cfgHSTSPreload",
+	"cfgHSTSPreloadDetail",
 	"cfgDisableSSL",
 	"cfgCookie",
 	"cfgHeaders",
@@ -666,27 +670,27 @@ var keyOfText = [numTexts]string{
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsCheck the HTTP to HTTPS redirectionDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.Show allShow less",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsCheck the HTTP to HTTPS redirectionCheck the HSTS preload list (sends each domain to hstspreload.org)Off by default. When on, each scanned domain is sent to hstspreload.org, a third party.Disable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.Show allShow less",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 48, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 35,
-		24, 6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15, 14, 4,
-		19, 25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5,
-		7, 5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6,
-		10, 8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9, 15, 18,
-		29, 19, 16, 5, 16, 15, 11, 3, 6, 27, 8, 9,
+		66, 87, 24, 6, 14, 11, 12, 12, 22, 13, 18, 7, 4, 11, 5, 15,
+		14, 4, 19, 25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6,
+		5, 5, 7, 5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11,
+		4, 6, 10, 8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9,
+		15, 18, 29, 19, 16, 5, 16, 15, 11, 3, 6, 27, 8, 9,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsVérifier la redirection HTTP vers HTTPSDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.Afficher toutRéduire",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsVérifier la redirection HTTP vers HTTPSVérifier la liste de préchargement HSTS (envoie chaque domaine à hstspreload.org)Désactivé par défaut. Une fois activé, chaque domaine analysé est envoyé à hstspreload.org, un service tiers.Désactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.Afficher toutRéduire",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 56, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 40,
-		32, 6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31, 19, 11,
-		26, 14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4,
-		9, 6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6,
-		11, 8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13, 23, 22,
-		39, 18, 17, 6, 17, 20, 14, 6, 7, 35, 13, 8,
+		84, 116, 32, 6, 24, 17, 20, 19, 26, 18, 20, 7, 4, 18, 6, 31,
+		19, 11, 26, 14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6,
+		5, 4, 9, 6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11,
+		5, 6, 11, 8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13,
+		23, 22, 39, 18, 17, 6, 17, 20, 14, 6, 7, 35, 13, 8,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -1486,6 +1490,20 @@ func CfgRedirectCheck(cx *core.Scope) string { return textFor(cx, textCfgRedirec
 
 // CfgRedirectCheck is the package's CfgRedirectCheck in the language of msgs.
 func (msgs Messages) CfgRedirectCheck() string { return msgs.text(textCfgRedirectCheck) }
+
+// CfgHSTSPreload says "Check the HSTS preload list (sends each domain to hstspreload.org)"
+// in the language the app shows under cx.
+func CfgHSTSPreload(cx *core.Scope) string { return textFor(cx, textCfgHSTSPreload) }
+
+// CfgHSTSPreload is the package's CfgHSTSPreload in the language of msgs.
+func (msgs Messages) CfgHSTSPreload() string { return msgs.text(textCfgHSTSPreload) }
+
+// CfgHSTSPreloadDetail says "Off by default. When on, each scanned domain is sent to hstspreload.org, a third party."
+// in the language the app shows under cx.
+func CfgHSTSPreloadDetail(cx *core.Scope) string { return textFor(cx, textCfgHSTSPreloadDetail) }
+
+// CfgHSTSPreloadDetail is the package's CfgHSTSPreloadDetail in the language of msgs.
+func (msgs Messages) CfgHSTSPreloadDetail() string { return msgs.text(textCfgHSTSPreloadDetail) }
 
 // CfgDisableSSL says "Disable TLS verification"
 // in the language the app shows under cx.
