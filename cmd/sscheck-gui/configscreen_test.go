@@ -260,7 +260,14 @@ func TestFormSaveAndThemeKeepBoth(t *testing.T) {
 				c, err := config.Load(path)
 				return err == nil && c.Workers == 20 && c.Theme == "dark"
 			})
-			app.Settle()
+			// The file is written before the write's answer reaches the
+			// engine: wait for the queue to drain too.
+			app.WaitUntil(5*time.Second, func() bool {
+				var idle bool
+				app.Post(func() { idle = !s.writing && len(s.queue) == 0 })
+				app.Settle()
+				return idle
+			})
 			app.Post(func() {
 				if c := s.Saved.GetUntracked(); c.Workers != 20 || c.Theme != "dark" {
 					t.Errorf("Saved = %d/%s, want 20/dark", c.Workers, c.Theme)

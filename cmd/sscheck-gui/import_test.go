@@ -229,3 +229,16 @@ func TestTargetRowTooltipShowsTheWholeTarget(t *testing.T) {
 	app.Hover("id:host-0")
 	app.WaitFor("text:https://c.com:8443/x", time.Second)
 }
+
+// TestLongPathKeepsHostWhole checks that a long path is cut before the
+// host is.
+func TestLongPathKeepsHostWhole(t *testing.T) {
+	app := start(t, tempConfig(t))
+	paste(app, "https://www.laposte.fr\nhttps://www.laposte.fr/espace-client/connexion/un/chemin/tres/long/qui/deborde/de/la/ligne")
+	app.Settle()
+	short := app.Find("id:host-0").WindowFrame().Size.Width
+	long := app.Find("id:host-1").WindowFrame().Size.Width
+	if d := short - long; d > 1 || d < -1 {
+		t.Errorf("host is %v wide beside a long path, %v alone: want the same", long, short)
+	}
+}

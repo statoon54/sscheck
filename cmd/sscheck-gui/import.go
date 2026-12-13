@@ -308,7 +308,8 @@ func targetRow(cx *core.Scope, s *State, row core.ListRow) core.Node {
 		MinWidth: core.Pt(0), Overflow: core.Hidden},
 		Tooltip: tooltip(cx, target),
 		Children: []core.Node{
-			core.Text{TestIDFunc: id("host"), MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1)},
+			// The host keeps its width; a long path is cut first.
+			core.Text{TestIDFunc: id("host"), MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.AutoMinimum},
 				ContentFunc: func() string { _, h, _, _ := parts(); return h },
 				StyleFunc: func() core.Style {
 					return ui.TypeBody.Merge(core.Style{Color: colors.Text(), FontFamily: core.FontMonospace, FontWeight: ui.Bold})
