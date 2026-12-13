@@ -298,9 +298,16 @@ func resultsTable(cx *core.Scope, s *State, view *core.Memo[[]int]) core.Node {
 		NoResizeColumns: true,
 		Columns:         func() []datatable.Column { return resultColumns(cx, width.Get()) },
 		// The error is cut to its cell; the tooltip and the detail panel
-		// show it whole.
+		// show it whole. A site's tooltip is its address, as its link opens.
 		CellTooltip: func(row, col int) string {
-			if r := rowResult(row); r != nil && resultKeys[col] == colMissing {
+			r := rowResult(row)
+			if r == nil {
+				return ""
+			}
+			switch resultKeys[col] {
+			case colSite:
+				return siteURL(r)
+			case colMissing:
 				return r.Error
 			}
 			return ""

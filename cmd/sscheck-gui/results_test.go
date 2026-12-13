@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -405,5 +406,33 @@ func TestColumnTitlesFit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestSiteCellTooltipIsTheAddress checks that a Site cell's tooltip is the
+// address the detail panel's link opens: the address the scan ended on, or
+// the target as scanned when there is none.
+func TestSiteCellTooltipIsTheAddress(t *testing.T) {
+	results := mockupResults()
+	results[2].EffectiveURL = "" // example.org: the scan did not end anywhere
+	app := startScanApp(t, tempConfig(t), reporting(results))
+	runScan(app, sixServers)
+	app.WaitFor("id:row-5", 5*time.Second)
+	app.Settle()
+	for row, want := range map[int]string{
+		0: "https://www.mozilla.org/",
+		2: "https://example.org",
+		5: "https://down.example",
+	} {
+		cell := app.Find("id:row-" + strconv.Itoa(row)).Parent
+		for cell != nil && cell.Props.Role != core.RoleCell {
+			cell = cell.Parent
+		}
+		if cell == nil {
+			t.Fatalf("row %d: the site is not in a cell", row)
+		}
+		if got := cell.Props.Description; got != want {
+			t.Errorf("row %d: Site cell tooltip = %q, want %q", row, got, want)
+		}
 	}
 }
