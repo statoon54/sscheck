@@ -23,6 +23,8 @@ func TestSRIRule(t *testing.T) {
 		{"empty body (not HTML or HEAD)", "", "https://example.com/", ""},
 		{"no scripts", "<p>hi</p>", "https://example.com/", "sri-not-implemented-but-no-scripts-loaded"},
 		{"inline script only is not 'no scripts'", "<script>1</script>", "https://example.com/", "sri-not-implemented-but-all-scripts-loaded-from-secure-origin"},
+		{"same-origin integrity does not hide an earlier worse result", httpJS + selfSRI, "https://example.com/", "sri-not-implemented-and-external-scripts-not-loaded-securely"},
+		{"script inside noscript counts", `<noscript>` + httpJS + `</noscript>`, "https://example.com/", "sri-not-implemented-and-external-scripts-not-loaded-securely"},
 		{"same origin only", selfJS, "https://example.com/", "sri-not-implemented-but-all-scripts-loaded-from-secure-origin"},
 		{"same origin only on http", selfJS, "http://example.com/", "sri-not-implemented-but-all-scripts-loaded-from-secure-origin"},
 		{"external https with integrity", cdnSRI, "https://example.com/", "sri-implemented-and-external-scripts-loaded-securely"},
@@ -80,6 +82,7 @@ func TestParseHTMLMeta(t *testing.T) {
 		{"last referrer wins", `<meta name="referrer" content="origin"><meta name="Referrer" content="same-origin">`, nil, "same-origin"},
 		{"empty referrer does not replace", `<meta name="referrer" content="origin"><meta name="referrer" content="">`, nil, "origin"},
 		{"name=referrer with http-equiv and content is not read", `<meta name="referrer" http-equiv="x" content="origin">`, nil, ""},
+		{"meta inside noscript", `<noscript><meta name="referrer" content="origin"></noscript>`, nil, "origin"},
 		{"commented meta", `<!-- <meta name="referrer" content="origin"> -->`, nil, ""},
 	}
 	for _, tt := range tests {
@@ -147,7 +150,7 @@ func TestReferrerRuleMeta(t *testing.T) {
 // TestScoringWithHTMLMeta checks that meta policies and scripts reach the score.
 func TestScoringWithHTMLMeta(t *testing.T) {
 	r := &Result{Score: 100, EffectiveURL: "https://example.com/"}
-	applyObservatoryScoring(r, true, `<meta http-equiv="Content-Security-Policy" content="default-src 'none'"><meta name="referrer" content="no-referrer"><script src="https://cdn.other.net/x.js"></script>`)
+	applyObservatoryScoring(r, true, `<meta http-equiv="Content-Security-Policy" content="default-src 'none'"><meta name="referrer" content="no-referrer"><script src="https://cdn.other.net/x.js"></script>`, true)
 	var got []string
 	for _, sr := range r.ScoreRules {
 		got = append(got, sr.ID)
@@ -159,5 +162,51 @@ func TestScoringWithHTMLMeta(t *testing.T) {
 	}
 	if slices.Contains(got, "csp-not-implemented") {
 		t.Errorf("rules %v still say csp-not-implemented", got)
+	}
+}
+
+func TestFrameAncestorsViaMeta(t *testing.T) {
+	tests := []struct {
+		name       string
+		header     string
+		reportOnly string
+		metas      []string
+		want       bool
+	}{
+		{"header", "default-src 'self'; frame-ancestors 'none'", "", nil, true},
+		{"meta with other directives", "", "", []string{"default-src 'self'; frame-ancestors 'none'"}, true},
+		{"meta with header", "default-src 'self'", "", []string{"frame-ancestors 'self'"}, true},
+		{"meta frame-ancestors alone leaves the CSP not implemented", "", "", []string{"frame-ancestors 'none'"}, false},
+		{"none", "default-src 'self'", "", []string{"img-src 'self'"}, false},
+		{"report-only only", "", "frame-ancestors 'none'", nil, false},
+		{"invalid meta", "", "", []string{"frame-ancestors 'none'; frame-ancestors 'self'"}, false},
+		{"invalid header", "frame-ancestors 'none'; frame-ancestors 'self'", "", nil, false},
+		{"too short meta", "", "", []string{";"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cspFrameAncestors(tt.header, tt.reportOnly, tt.metas, true); got != tt.want {
+				t.Errorf("cspFrameAncestors(%q, %q, %q) = %v, want %v", tt.header, tt.reportOnly, tt.metas, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestScoringMetaFrameAncestorsAndContentType(t *testing.T) {
+	const page = `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-ancestors 'none'"><meta name="referrer" content="no-referrer">`
+	ids := func(readMetas bool) []string {
+		r := &Result{Score: 100, EffectiveURL: "https://example.com/"}
+		applyObservatoryScoring(r, true, page, readMetas)
+		var out []string
+		for _, sr := range r.ScoreRules {
+			out = append(out, sr.ID)
+		}
+		return out
+	}
+	if got := ids(true); !slices.Contains(got, "x-frame-options-implemented-via-csp") || !slices.Contains(got, "referrer-policy-private") {
+		t.Errorf("rules %v: want XFO via the meta CSP and the meta referrer", got)
+	}
+	if got := ids(false); slices.Contains(got, "referrer-policy-private") || slices.Contains(got, "x-frame-options-implemented-via-csp") {
+		t.Errorf("metas read from a body not declared HTML: %v", got)
 	}
 }

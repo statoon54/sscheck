@@ -285,7 +285,7 @@ func TestApplyObservatoryScoring(t *testing.T) {
 				</head></html>`
 			}
 
-			applyObservatoryScoring(tt.result, tt.isHTTPS, htmlContent)
+			applyObservatoryScoring(tt.result, tt.isHTTPS, htmlContent, true)
 			tt.result.Grade = scoreToGrade(tt.result.Score)
 
 			if tt.result.Score != tt.expectedScore {
@@ -505,7 +505,7 @@ func scoreWithCrossOriginHeaders(t *testing.T, coop, coep string, base int) *Res
 		result.PresentHeaders = append(result.PresentHeaders,
 			HeaderInfo{Name: headerCrossOriginEmbedderPolicy, Value: coep, Issues: issues})
 	}
-	applyObservatoryScoring(result, true, "")
+	applyObservatoryScoring(result, true, "", true)
 	return result
 }
 
@@ -525,12 +525,12 @@ func TestCOOPBonusNeedsNinety(t *testing.T) {
 		{Name: headerCrossOriginOpenerPolicy, Value: "same-origin"},
 		{Name: headerCrossOriginEmbedderPolicy, Value: "require-corp"},
 	}}
-	applyObservatoryScoring(low, true, "")
+	applyObservatoryScoring(low, true, "", true)
 	if low.Score >= 90 {
 		t.Fatalf("setup: score = %d, want below 90", low.Score)
 	}
 	withoutBonus := &Result{Score: 100}
-	applyObservatoryScoring(withoutBonus, true, "")
+	applyObservatoryScoring(withoutBonus, true, "", true)
 	if low.Score != withoutBonus.Score {
 		t.Errorf("score = %d, want %d (no bonus below 90)", low.Score, withoutBonus.Score)
 	}
@@ -609,7 +609,7 @@ func TestCSPScoring(t *testing.T) {
 		if csp != "" {
 			r.PresentHeaders = []HeaderInfo{{Name: headerContentSecurityPolicy, Value: csp}}
 		}
-		applyObservatoryScoring(r, https, "")
+		applyObservatoryScoring(r, https, "", true)
 		return r.Score
 	}
 	if got := score("default-src 'none'; form-action 'self'; frame-ancestors 'none'", false, nil); got != 75 {
@@ -624,7 +624,7 @@ func TestCSPScoring(t *testing.T) {
 	}
 	reporting := http.Header{"Content-Security-Policy-Report-Only": {"default-src 'self'"}}
 	r := &Result{Score: 100, AllHeaders: reporting}
-	applyObservatoryScoring(r, false, "")
+	applyObservatoryScoring(r, false, "", true)
 	found := false
 	for _, sr := range r.ScoreRules {
 		found = found || sr.ID == "csp-not-implemented-but-reporting-enabled"
@@ -705,7 +705,7 @@ func TestHSTSPasses(t *testing.T) {
 func TestSmallRules(t *testing.T) {
 	score := func(headers []HeaderInfo, https bool) map[string]int {
 		r := &Result{Score: 100, PresentHeaders: headers}
-		applyObservatoryScoring(r, https, "")
+		applyObservatoryScoring(r, https, "", true)
 		got := map[string]int{}
 		for _, sr := range r.ScoreRules {
 			got[sr.ID] = sr.Modifier
@@ -791,7 +791,7 @@ func TestDuplicatedHeaders(t *testing.T) {
 
 func TestXFODuplicatedAllHeaders(t *testing.T) {
 	r := &Result{Score: 100, AllHeaders: http.Header{"X-Frame-Options": {"DENY", "DENY"}}}
-	applyObservatoryScoring(r, true, "")
+	applyObservatoryScoring(r, true, "", true)
 	for _, sr := range r.ScoreRules {
 		if sr.ID == "x-frame-options-header-invalid" {
 			return

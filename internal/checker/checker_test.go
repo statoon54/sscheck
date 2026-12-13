@@ -1107,7 +1107,7 @@ func containsSubstring(s, substr string) bool {
 // the response. It also reports whether the server managed to write the whole
 // body, which only happens if the client read it or the buffers swallowed it:
 // bodies used to test early stops are far larger than any socket buffer.
-func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, finished bool) {
+func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, asHTML, finished bool) {
 	t.Helper()
 	var done atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1131,28 +1131,28 @@ func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, f
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := readHTML(resp)
+	got, asHTML := readHTML(resp)
 	_ = resp.Body.Close() //nolint:errcheck // test cleanup
 	srv.Close()           // waits for the handler, which stops at the first failed write
-	return got, done.Load()
+	return got, asHTML, done.Load()
 }
 
 func TestReadHTML(t *testing.T) {
 	t.Run("html body is returned", func(t *testing.T) {
-		got, _ := readHTMLFrom(t, "text/html; charset=utf-8", []byte("<p>hi</p>"))
+		got, _, _ := readHTMLFrom(t, "text/html; charset=utf-8", []byte("<p>hi</p>"))
 		if got != "<p>hi</p>" {
 			t.Errorf("got %q", got)
 		}
 	})
 	t.Run("xhtml body is returned", func(t *testing.T) {
-		got, _ := readHTMLFrom(t, "application/xhtml+xml", []byte("<p>hi</p>"))
+		got, _, _ := readHTMLFrom(t, "application/xhtml+xml", []byte("<p>hi</p>"))
 		if got != "<p>hi</p>" {
 			t.Errorf("got %q", got)
 		}
 	})
 	t.Run("non html is not read", func(t *testing.T) {
 		body := bytes.Repeat([]byte("x"), 64<<20)
-		got, finished := readHTMLFrom(t, "application/pdf", body)
+		got, _, finished := readHTMLFrom(t, "application/pdf", body)
 		if got != "" {
 			t.Errorf("got %d bytes, want none", len(got))
 		}
@@ -1160,34 +1160,36 @@ func TestReadHTML(t *testing.T) {
 			t.Error("server wrote the whole PDF body, want the client to stop early")
 		}
 	})
-	t.Run("missing content type is not read", func(t *testing.T) {
-		got, _ := readHTMLFrom(t, "", []byte("<p>hi</p>"))
-		if got != "" {
-			t.Errorf("got %q", got)
+	t.Run("missing content type is read, but is not declared HTML", func(t *testing.T) {
+		got, asHTML, _ := readHTMLFrom(t, "", []byte("<p>hi</p>"))
+		if got != "<p>hi</p>" || asHTML {
+			t.Errorf("got %q asHTML %v, want the body and false", got, asHTML)
 		}
 	})
-	t.Run("malformed content type falls back to a text/html prefix", func(t *testing.T) {
-		for _, ct := range []string{"text/html; charset", "TEXT/HTML;;=", "Text/Html; a=\"b"} {
-			if got, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "<p>hi</p>" {
-				t.Errorf("Content-Type %q: got %q", ct, got)
+	t.Run("html types are declared HTML", func(t *testing.T) {
+		for _, ct := range []string{"text/html", "text/html; charset", "text/html;charset=utf-8", "application/xhtml+xml;x"} {
+			if got, asHTML, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "<p>hi</p>" || !asHTML {
+				t.Errorf("Content-Type %q: got %q asHTML %v", ct, got, asHTML)
 			}
 		}
-		for _, ct := range []string{"text/plain; charset", "application/pdf;;="} {
-			if got, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "" {
-				t.Errorf("Content-Type %q: got %q, want none", ct, got)
+	})
+	t.Run("media type is compared as Observatory does: case-sensitive and untrimmed", func(t *testing.T) {
+		for _, ct := range []string{"TEXT/HTML", "Text/Html; a=b", "text/html ; charset=utf-8", "text/plain; charset", "application/pdf;;="} {
+			if got, asHTML, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "" || asHTML {
+				t.Errorf("Content-Type %q: got %q asHTML %v, want none", ct, got, asHTML)
 			}
 		}
 	})
 	t.Run("body is capped", func(t *testing.T) {
 		body := bytes.Repeat([]byte("a"), 3<<20)
-		got, _ := readHTMLFrom(t, "text/html", body)
+		got, _, _ := readHTMLFrom(t, "text/html", body)
 		if len(got) != maxBodyBytes {
 			t.Errorf("len = %d, want %d", len(got), maxBodyBytes)
 		}
 	})
-	t.Run("huge body transfers little past the cap", func(t *testing.T) {
+	t.Run("server cannot finish writing a huge body", func(t *testing.T) {
 		body := bytes.Repeat([]byte("a"), 64<<20)
-		got, finished := readHTMLFrom(t, "text/html", body)
+		got, _, finished := readHTMLFrom(t, "text/html", body)
 		if len(got) != maxBodyBytes {
 			t.Errorf("len = %d, want %d", len(got), maxBodyBytes)
 		}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -158,27 +157,23 @@ func (c *Checker) CheckAllWithProgress(targets []string, onProgress ProgressCall
 // maxBodyBytes caps how much of a response body is read for HTML analysis.
 const maxBodyBytes = 2 << 20
 
-// readHTML returns the body of an HTML response (text/html or
-// application/xhtml+xml), reading at most maxBodyBytes. Any other content type
-// returns "" without reading the body; bytes past the cap are not read.
-func readHTML(resp *http.Response) string {
-	contentType := resp.Header.Get("Content-Type")
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		// Malformed parameters ("text/html; charset"): the page is still HTML.
-		mediaType = strings.ToLower(strings.TrimSpace(contentType))
-		if i := strings.IndexByte(mediaType, ';'); i >= 0 {
-			mediaType = strings.TrimSpace(mediaType[:i])
-		}
-	}
-	if mediaType != "text/html" && mediaType != "application/xhtml+xml" {
-		return ""
+// readHTML returns the body of a response that Observatory would parse,
+// reading at most maxBodyBytes: the media type is the Content-Type up to the
+// first ';', compared as is with text/html and application/xhtml+xml, as
+// Observatory does; an absent media type is parsed too. asHTML is true only
+// for a declared HTML type, the only one whose <meta> policies are read. Any
+// other type returns "" without reading the body.
+func readHTML(resp *http.Response) (content string, asHTML bool) {
+	mediaType, _, _ := strings.Cut(resp.Header.Get("Content-Type"), ";")
+	asHTML = mediaType == "text/html" || mediaType == "application/xhtml+xml"
+	if mediaType != "" && !asHTML {
+		return "", false
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 	if err != nil {
-		return ""
+		return "", false
 	}
-	return string(body)
+	return string(body), asHTML
 }
 
 // doRequestWithFallback makes an HTTP request with automatic fallback to GET if HEAD fails
@@ -431,12 +426,13 @@ func (c *Checker) Check(target string) *Result {
 	// Read HTML content for SRI analysis. A HEAD request that fell back to GET
 	// has a body too, so the test is on the request that produced the response.
 	var htmlContent string
+	var asHTML bool
 	if resp.Request.Method == methodGet {
-		htmlContent = readHTML(resp)
+		htmlContent, asHTML = readHTML(resp)
 	}
 
 	// Apply final scoring adjustments based on collected data
-	applyObservatoryScoring(result, isHTTPS, htmlContent)
+	applyObservatoryScoring(result, isHTTPS, htmlContent, asHTML)
 	if !c.opts.ShowCookies {
 		result.Cookies = nil
 	}

@@ -40,6 +40,8 @@ func parseHTML(content string) htmlPage {
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, hasAttr := z.TagName()
 			switch string(name) {
+			case "noscript":
+				z.NextIsNotRawText() // scripts and metas inside <noscript> are markup, as in a scripting-less parser
 			case "script":
 				attrs := readAttributes(z, hasAttr)
 				page.scripts = append(page.scripts, scriptTag{src: attrs["src"], integrity: attrs["integrity"]})

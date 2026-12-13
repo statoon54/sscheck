@@ -8,10 +8,14 @@ import (
 )
 
 // applyObservatoryScoring applies Mozilla Observatory scoring based on already collected data
-func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
+func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, readMetas bool) {
 	result.ScoreRules = []ScoreRule{} // Initialize
 	sc := &scorer{result: result}
 	page := parseHTML(htmlContent) // parsed once for SRI and the policy meta tags
+	if !readMetas {
+		// Observatory reads <meta> policies only from a response declared as HTML.
+		page.cspMetas, page.referrerMeta = nil, ""
+	}
 
 	// CSP scoring
 	cspHeader := getHeaderByName(result.PresentHeaders, headerContentSecurityPolicy)
@@ -71,7 +75,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 
 	// X-Frame-Options scoring: one result per site
 	xfoValue := joinedHeaderValue(result, "X-Frame-Options")
-	sc.add(xfoRule(xfoValue, cspHasFrameAncestors(cspValue)))
+	sc.add(xfoRule(xfoValue, cspFrameAncestors(cspValue, cspReportOnly, page.cspMetas, isHTTPS)))
 
 	// Subresource Integrity: needs the page body, so only with GET on an HTML response
 	if id := sriRule(page, result.EffectiveURL); id != "" {
@@ -271,15 +275,13 @@ func cspRule(csp, reportOnly string, metas []string, https bool) string {
 	if strings.TrimSpace(csp) == "" && len(metas) == 0 {
 		return notImplemented()
 	}
-	policies := slices.Clone(metas)
 	headerDirectives := map[string]*[]string{}
 	if strings.TrimSpace(csp) != "" {
-		policies = append([]string{csp}, policies...)
 		if parsed, _, ok := parseCSPPolicies(csp); ok {
 			headerDirectives = parsed
 		}
 	}
-	directives, duplicates, ok := parseCSPPolicies(strings.Join(policies, ", "))
+	directives, duplicates, ok := parseCSPPolicies(joinCSP(csp, metas))
 	if !ok {
 		return ruleCSPInvalid
 	}
@@ -515,6 +517,29 @@ func xfoRule(value string, viaCSP bool) string {
 	default:
 		return "x-frame-options-header-invalid"
 	}
+}
+
+// joinCSP joins the header policies and the meta policies into one list.
+func joinCSP(csp string, metas []string) string {
+	policies := slices.Clone(metas)
+	if strings.TrimSpace(csp) != "" {
+		policies = append([]string{csp}, policies...)
+	}
+	return strings.Join(policies, ", ")
+}
+
+// cspFrameAncestors reports whether the CSP test of x-frame-options.js
+// (csp.data["frame-ancestors"]) finds a frame-ancestors directive: in the
+// combined header and meta policies, undropped, and only when the CSP test
+// got past its early returns (invalid or not implemented).
+func cspFrameAncestors(csp, reportOnly string, metas []string, https bool) bool {
+	switch cspRule(csp, reportOnly, metas, https) {
+	case ruleCSPInvalid, ruleCSPMissing, ruleCSPReportingOnly:
+		return false
+	}
+	directives, _, _ := parseCSPPolicies(joinCSP(csp, metas))
+	_, found := directives["frame-ancestors"]
+	return found
 }
 
 // cspHasFrameAncestors reports whether a valid CSP has a frame-ancestors directive.

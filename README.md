@@ -155,7 +155,7 @@ A target is a host name (`example.com`), an IP address (`10.0.0.1`, scanned over
 
 #### HTTP Method: GET vs HEAD
 
-By default, sscheck uses the **GET** method, as Mozilla Observatory does: some sites, such as **Google.com**, send different headers with HEAD and GET, and only GET gives the same score as Observatory. The body is read only when the response is HTML (`text/html` or `application/xhtml+xml`), and at most 2 MiB of it.
+By default, sscheck uses the **GET** method, as Mozilla Observatory does: some sites, such as **Google.com**, send different headers with HEAD and GET, and only GET gives the same score as Observatory. The body is read only when the response is HTML (`text/html` or `application/xhtml+xml`, matched on the part of `Content-Type` before the first `;`) or has no `Content-Type`, and at most 2 MiB of it.
 
 ```bash
 # GET method (default) - Google sends HSTS
@@ -186,7 +186,7 @@ The page is parsed with an HTML parser (`<script>` elements only; comments are i
 - **-20 points**: SRI is used but an external script is not loaded over HTTPS
 - **-50 points**: external scripts without SRI and not loaded over HTTPS
 
-sscheck also reads `<meta http-equiv="Content-Security-Policy">` and `<meta name="referrer">` from the same HTML and scores them with the headers, as Observatory does (`frame-ancestors`, `report-uri` and `sandbox` are ignored in a meta CSP).
+sscheck also reads `<meta http-equiv="Content-Security-Policy">` and `<meta name="referrer">` from the same HTML and scores them with the headers, as Observatory does (`frame-ancestors`, `report-uri` and `sandbox` are ignored when deciding whether a page has a CSP; a `frame-ancestors` in a meta tag still counts for X-Frame-Options, as in Observatory). Meta tags are read only from responses declared as HTML; a response without `Content-Type` is used for SRI only.
 
 ## Interactive Mode
 
