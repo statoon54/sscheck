@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -401,5 +402,22 @@ func TestXLSXMissingDirectoryIsError(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Dir(out)); err == nil {
 		t.Error("directory must not be created")
+	}
+}
+
+func TestValidTargets(t *testing.T) {
+	got, warnings := validTargets([]string{"Https://www.univ-lille.fr", "example.com", "https//bad.example", "ftp://x.org", "10.0.0.1"})
+	warn := strings.Join(warnings, "\n") + "\n"
+	want := []string{"https://www.univ-lille.fr", "example.com", "10.0.0.1"}
+	if !slices.Equal(got, want) {
+		t.Errorf("validTargets = %q, want %q", got, want)
+	}
+	for _, bad := range []string{`"https//bad.example"`, `"ftp://x.org"`} {
+		if !strings.Contains(warn, bad) {
+			t.Errorf("warnings %q do not name %s", warn, bad)
+		}
+	}
+	if n := len(warnings); n != 2 {
+		t.Errorf("%d warning lines, want 2", n)
 	}
 }

@@ -149,6 +149,10 @@ sscheck --no-summary github.com google.com microsoft.com
 
 ### Important Notes
 
+#### Target validation
+
+A target is a host name (`example.com`), an IP address (`10.0.0.1`, scanned over http) or an `http://` / `https://` URL; the scheme may be in any case (`Https://` works). Anything else, such as `ftp://…`, `https//…` or a host name with spaces, is skipped with a warning on stderr, and sscheck exits with an error when no valid target is left. The desktop app refuses the same lines on import.
+
 #### HTTP Method: HEAD vs GET
 
 By default, sscheck uses the **HEAD** method for performance (no body download). However, some sites like **Google.com** send different headers with HEAD vs GET:

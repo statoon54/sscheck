@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -81,6 +82,17 @@ func checkMySecurityHeaders(cmd *cobra.Command, args []string) {
 			os.Exit(1)
 		}
 		targets = append(targets, fileTargets...)
+	}
+
+	// Keep the targets that can be scanned, saying which are not.
+	given := len(targets)
+	targets, warnings := validTargets(targets)
+	for _, w := range warnings {
+		fmt.Fprintln(os.Stderr, w)
+	}
+	if given > 0 && len(targets) == 0 {
+		fmt.Fprintln(os.Stderr, "Error: no valid target to scan")
+		os.Exit(1)
 	}
 
 	// Ensure at least one target is provided
@@ -267,6 +279,22 @@ func loadTargetsFromFile(filename string) ([]string, error) {
 		return nil, fmt.Errorf("error reading file: %w", err)
 	}
 	return parsed, nil
+}
+
+// validTargets returns the targets that can be scanned, with their scheme
+// in lower case, and a warning for each one that cannot: a scheme other
+// than http or https, a malformed scheme or a bad host name.
+func validTargets(in []string) (valid, warnings []string) {
+	valid = make([]string, 0, len(in))
+	for _, t := range in {
+		n, err := targetlist.Normalize(t)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("Warning: ignoring invalid target %q: %v", t, errors.Unwrap(err)))
+			continue
+		}
+		valid = append(valid, n)
+	}
+	return valid, warnings
 }
 
 // Parse custom headers from command-line arguments
