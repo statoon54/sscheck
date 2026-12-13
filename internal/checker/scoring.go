@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
@@ -216,7 +217,48 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 		}
 	}
 
+	// Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy scoring
+	coopValue, coepValue := "", ""
+	if h := getHeaderByName(result.PresentHeaders, headerCrossOriginOpenerPolicy); h != nil {
+		coopValue = h.Value
+	}
+	if h := getHeaderByName(result.PresentHeaders, headerCrossOriginEmbedderPolicy); h != nil {
+		coepValue = h.Value
+	}
+	coopID, _ := analyzeCOOP(coopValue)
+	sc.add(coopID)
+	coepID, _ := analyzeCOEP(coepValue)
+	sc.add(coepID)
+
 	sc.finish()
+}
+
+// analyzeCOOP returns the Observatory rule ID for a Cross-Origin-Opener-Policy
+// value ("" means the header is absent) and the issues to show under the header.
+func analyzeCOOP(value string) (id string, issues []string) {
+	return analyzeCrossOriginPolicy("coop", "Cross-Origin-Opener-Policy", value,
+		[]string{"same-origin", "same-origin-allow-popups", "noopener-allow-popups", "unsafe-none"})
+}
+
+// analyzeCOEP returns the Observatory rule ID for a Cross-Origin-Embedder-Policy
+// value ("" means the header is absent) and the issues to show under the header.
+func analyzeCOEP(value string) (id string, issues []string) {
+	return analyzeCrossOriginPolicy("coep", "Cross-Origin-Embedder-Policy", value,
+		[]string{"require-corp", "credentialless", "unsafe-none"})
+}
+
+func analyzeCrossOriginPolicy(prefix, name, value string, valid []string) (id string, issues []string) {
+	v := strings.ToLower(strings.TrimSpace(value))
+	switch {
+	case v == "":
+		return prefix + "-not-implemented", nil
+	case slices.Contains(valid, v):
+		return prefix + "-implemented-with-" + v, nil
+	default:
+		return prefix + "-header-invalid", []string{
+			fmt.Sprintf("invalid %s value '%s', expected one of: %s", name, value, strings.Join(valid, ", ")),
+		}
+	}
 }
 
 // scoreToGrade converts a score to Mozilla Observatory grade

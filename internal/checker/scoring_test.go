@@ -595,3 +595,120 @@ func TestIsExternalScript(t *testing.T) {
 		})
 	}
 }
+
+func TestCOOPRule(t *testing.T) {
+	tests := []struct {
+		name      string
+		value     string
+		wantID    string
+		wantIssue bool
+	}{
+		{"same-origin", "same-origin", "coop-implemented-with-same-origin", false},
+		{"same-origin-allow-popups", "same-origin-allow-popups", "coop-implemented-with-same-origin-allow-popups", false},
+		{"noopener-allow-popups", "noopener-allow-popups", "coop-implemented-with-noopener-allow-popups", false},
+		{"unsafe-none", "unsafe-none", "coop-implemented-with-unsafe-none", false},
+		{"case and spaces", "  Same-Origin ", "coop-implemented-with-same-origin", false},
+		{"bogus", "bogus", "coop-header-invalid", true},
+		{"two values", "same-origin, unsafe-none", "coop-header-invalid", true},
+		{"absent", "", "coop-not-implemented", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, issues := analyzeCOOP(tt.value)
+			if id != tt.wantID {
+				t.Errorf("id = %q, want %q", id, tt.wantID)
+			}
+			if (len(issues) > 0) != tt.wantIssue {
+				t.Errorf("issues = %v, want issue: %v", issues, tt.wantIssue)
+			}
+		})
+	}
+}
+
+func TestCOEPRule(t *testing.T) {
+	tests := []struct {
+		name      string
+		value     string
+		wantID    string
+		wantIssue bool
+	}{
+		{"require-corp", "require-corp", "coep-implemented-with-require-corp", false},
+		{"credentialless", "credentialless", "coep-implemented-with-credentialless", false},
+		{"unsafe-none", "unsafe-none", "coep-implemented-with-unsafe-none", false},
+		{"case and spaces", " Require-CORP ", "coep-implemented-with-require-corp", false},
+		{"bogus", "bogus", "coep-header-invalid", true},
+		{"two values", "require-corp, credentialless", "coep-header-invalid", true},
+		{"absent", "", "coep-not-implemented", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, issues := analyzeCOEP(tt.value)
+			if id != tt.wantID {
+				t.Errorf("id = %q, want %q", id, tt.wantID)
+			}
+			if (len(issues) > 0) != tt.wantIssue {
+				t.Errorf("issues = %v, want issue: %v", issues, tt.wantIssue)
+			}
+		})
+	}
+}
+
+func scoreWithCrossOriginHeaders(t *testing.T, coop, coep string, base int) *Result {
+	t.Helper()
+	result := &Result{
+		Score: base,
+		PresentHeaders: []HeaderInfo{
+			{Name: headerContentSecurityPolicy, Value: "default-src 'self'"},
+			{Name: "Strict-Transport-Security", Value: "max-age=31536000"},
+			{Name: "X-Content-Type-Options", Value: "nosniff"},
+			{Name: headerXFrameOptions, Value: valueDeny},
+		},
+	}
+	if coop != "" {
+		_, issues := analyzeCOOP(coop)
+		result.PresentHeaders = append(result.PresentHeaders,
+			HeaderInfo{Name: headerCrossOriginOpenerPolicy, Value: coop, Issues: issues})
+	}
+	if coep != "" {
+		_, issues := analyzeCOEP(coep)
+		result.PresentHeaders = append(result.PresentHeaders,
+			HeaderInfo{Name: headerCrossOriginEmbedderPolicy, Value: coep, Issues: issues})
+	}
+	applyObservatoryScoring(result, true, "")
+	return result
+}
+
+func TestCOOPBonusNeedsNinety(t *testing.T) {
+	// Base 100, plus the X-Frame-Options bonus (5), COOP (10) and COEP (10).
+	got := scoreWithCrossOriginHeaders(t, "same-origin", "require-corp", 100)
+	without := scoreWithCrossOriginHeaders(t, "", "", 100)
+	if got.Score-without.Score != 20 {
+		t.Errorf("COOP+COEP bonus = %d, want 20", got.Score-without.Score)
+	}
+	if got.Score != 125 {
+		t.Errorf("score = %d, want 125", got.Score)
+	}
+
+	// Below 90 the bonuses are not granted: only the missing-header penalties apply.
+	low := &Result{Score: 100, PresentHeaders: []HeaderInfo{
+		{Name: headerCrossOriginOpenerPolicy, Value: "same-origin"},
+		{Name: headerCrossOriginEmbedderPolicy, Value: "require-corp"},
+	}}
+	applyObservatoryScoring(low, true, "")
+	if low.Score >= 90 {
+		t.Fatalf("setup: score = %d, want below 90", low.Score)
+	}
+	withoutBonus := &Result{Score: 100}
+	applyObservatoryScoring(withoutBonus, true, "")
+	if low.Score != withoutBonus.Score {
+		t.Errorf("score = %d, want %d (no bonus below 90)", low.Score, withoutBonus.Score)
+	}
+}
+
+func TestCOOPInvalidPenalty(t *testing.T) {
+	got := scoreWithCrossOriginHeaders(t, "bogus", "bogus", 100)
+	without := scoreWithCrossOriginHeaders(t, "", "", 100)
+	if without.Score-got.Score != 10 {
+		t.Errorf("penalty = %d, want 10", without.Score-got.Score)
+	}
+}

@@ -317,6 +317,16 @@ func (c *Checker) Check(target string) *Result {
 					info.Status = severityWarning
 					info.Issues = issues
 				}
+			case "cross-origin-opener-policy":
+				if _, issues := analyzeCOOP(value); len(issues) > 0 {
+					info.Status = severityWarning
+					info.Issues = issues
+				}
+			case "cross-origin-embedder-policy":
+				if _, issues := analyzeCOEP(value); len(issues) > 0 {
+					info.Status = severityWarning
+					info.Issues = issues
+				}
 			case "x-content-type-options":
 				if !strings.EqualFold(value, "nosniff") {
 					info.Status = severityWarning
