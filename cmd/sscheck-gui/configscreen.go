@@ -139,8 +139,7 @@ func (f *ConfigForm) Save() {
 		c.Theme = f.s.Theme.GetUntracked()
 	}
 	if err := c.Validate(); err != nil {
-		var ve *config.ValidationError
-		if errors.As(err, &ve) {
+		if ve, ok := errors.AsType[*config.ValidationError](err); ok {
 			f.ErrField.Set(ve.Field)
 		} else {
 			f.SaveErr.Set(err.Error())

@@ -104,8 +104,7 @@ func (sc ImportScreen) Render(cx *core.Scope) core.Node {
 				list, err := readTargetFiles(files)
 				root.Post(func() {
 					if err != nil {
-						var re *readError
-						if errors.As(err, &re) {
+						if re, ok := errors.AsType[*readError](err); ok {
 							errMsg.Set(locales.ImportReadError(root, re.Name, re.Err.Error()))
 						} else {
 							errMsg.Set(err.Error())

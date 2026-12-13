@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,12 +35,7 @@ var exportTime = time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC)
 func lines(v *nsgotest.View) []string { return strings.Split(textsOf(v), "\n") }
 
 func hasLine(v *nsgotest.View, want string) bool {
-	for _, l := range lines(v) {
-		if l == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(lines(v), want)
 }
 
 func TestSummaryKPIs(t *testing.T) {
