@@ -531,7 +531,7 @@ func analyzeCSP(csp string) []string {
 		objectSrcLower := strings.ToLower(objectSrc)
 
 		// object-src should ideally be 'none'
-		if objectSrcLower != "'none'" {
+		if objectSrcLower != cspNone {
 			// Check for overly broad sources
 			for _, broad := range CSPBroadSources {
 				if strings.Contains(objectSrcLower, broad) {
@@ -546,11 +546,11 @@ func analyzeCSP(csp string) []string {
 	}
 
 	// Check for insecure (http:/ftp:) sources, which Observatory penalizes on HTTPS sites
-	if parsed, ok := parseCSPPolicies(csp); !ok {
+	if parsed, _, ok := parseCSPPolicies(csp); !ok {
 		issues = append(issues, "invalid CSP syntax (unexpected characters in a directive name or value)")
 	} else {
 		for _, name := range slices.Sorted(maps.Keys(parsed)) {
-			if slices.ContainsFunc(parsed[name], func(s string) bool {
+			if slices.ContainsFunc(*parsed[name], func(s string) bool {
 				s = strings.ToLower(s)
 				return strings.HasPrefix(s, "http:") || strings.HasPrefix(s, "ftp:")
 			}) {

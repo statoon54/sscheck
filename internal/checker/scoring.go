@@ -340,10 +340,16 @@ func Grade(score int) string {
 }
 
 const (
-	cspScriptSrc    = "script-src"
-	cspUnsafeInline = "'unsafe-inline'"
-	ruleCSPInvalid  = "csp-header-invalid"
-	ruleCSPMissing  = "csp-not-implemented"
+	cspScriptSrc           = "script-src"
+	cspUnsafeInline        = "'unsafe-inline'"
+	ruleCSPInvalid         = "csp-header-invalid"
+	ruleCSPMissing         = "csp-not-implemented"
+	ruleCSPReportingOnly   = "csp-not-implemented-but-reporting-enabled"
+	ruleCSPPassiveInsecure = "csp-implemented-with-insecure-scheme-in-passive-content-only"
+	ruleCSPStyleOnly       = "csp-implemented-with-unsafe-inline-in-style-src-only"
+	ruleCSPNone            = "csp-implemented-with-no-unsafe-default-src-none"
+	ruleCSPNoUnsafe        = "csp-implemented-with-no-unsafe"
+	cspNone                = "'none'"
 )
 
 // cspDangerouslyBroad are the sources Observatory treats as allowing almost anything.
@@ -356,33 +362,53 @@ var cspPassiveDirectives = []string{"img-src", "media-src"}
 var cspNonceHashPrefixes = []string{"'sha256-", "'sha384-", "'sha512-", "'nonce-"}
 
 // parseCSPPolicies parses the (possibly comma-joined) policies of a
-// Content-Security-Policy header into directive -> sources. The first
-// occurrence of a directive wins. ok is false when the header is invalid.
-func parseCSPPolicies(csp string) (directives map[string][]string, ok bool) {
-	directives = map[string][]string{}
+// Content-Security-Policy header into directive -> sources, following
+// Observatory's cspParser.js for: policies shorter than 6 characters and
+// duplicate directives within a policy (invalid, except report-uri and
+// report-to which set duplicates), lower-cased sources, and a source list
+// without value meaning 'none'. Unlike Observatory, which combines several
+// policies, the first occurrence of a directive wins across policies.
+// ok is false when the header is invalid.
+func parseCSPPolicies(csp string) (directives map[string]*[]string, duplicates, ok bool) {
+	directives = map[string]*[]string{}
 	for _, c := range csp {
 		if c > unicode.MaxASCII || unicode.IsControl(c) {
-			return nil, false
+			return nil, false, false
 		}
 	}
 	for policy := range strings.SplitSeq(csp, ",") {
+		if len(strings.TrimSpace(policy)) < len("img-src")-1 {
+			return nil, false, false
+		}
+		seen := map[string]bool{}
 		for part := range strings.SplitSeq(policy, ";") {
-			fields := strings.Fields(part)
+			fields := strings.Fields(strings.ToLower(part))
 			if len(fields) == 0 {
 				continue
 			}
-			name := strings.ToLower(fields[0])
+			name := fields[0]
 			for _, c := range name {
 				if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
-					return nil, false
+					return nil, false, false
 				}
 			}
-			if _, seen := directives[name]; !seen {
-				directives[name] = fields[1:]
+			if seen[name] {
+				if name != "report-uri" && name != "report-to" {
+					return nil, false, false
+				}
+				duplicates = true
+			}
+			seen[name] = true
+			sources := fields[1:]
+			if len(sources) == 0 && strings.HasSuffix(name, "-src") {
+				sources = []string{cspNone}
+			}
+			if _, found := directives[name]; !found {
+				directives[name] = &sources
 			}
 		}
 	}
-	return directives, true
+	return directives, duplicates, true
 }
 
 // cspRule returns the single Observatory rule ID for a Content-Security-Policy
@@ -394,25 +420,30 @@ func parseCSPPolicies(csp string) (directives map[string][]string, ok bool) {
 func cspRule(csp, reportOnly string, https bool) string {
 	if strings.TrimSpace(csp) == "" {
 		if strings.TrimSpace(reportOnly) != "" {
-			return "csp-not-implemented-but-reporting-enabled"
+			return ruleCSPReportingOnly
 		}
 		return ruleCSPMissing
 	}
-	directives, ok := parseCSPPolicies(csp)
+	directives, duplicates, ok := parseCSPPolicies(csp)
 	if !ok {
 		return ruleCSPInvalid
 	}
 	if len(directives) == 0 {
+		if strings.TrimSpace(reportOnly) != "" {
+			return ruleCSPReportingOnly
+		}
 		return ruleCSPMissing
 	}
 
-	fallback := func(names ...string) []string {
+	// Like Observatory, a fallback shares the default-src list, so cleanups
+	// below also apply to default-src.
+	fallback := func(names ...string) *[]string {
 		for _, n := range names {
 			if v, found := directives[n]; found {
-				return slices.Clone(v)
+				return v
 			}
 		}
-		return []string{"*"}
+		return &[]string{"*"}
 	}
 	objectSrc := fallback("object-src", "default-src")
 	scriptSrc := fallback(cspScriptSrc, "default-src")
@@ -423,17 +454,17 @@ func cspRule(csp, reportOnly string, https bool) string {
 			return slices.ContainsFunc(cspNonceHashPrefixes, func(p string) bool { return strings.HasPrefix(s, p) })
 		})
 	}
-	for _, list := range []*[]string{&scriptSrc, &styleSrc} {
+	for _, list := range []*[]string{scriptSrc, styleSrc} {
 		if hasNonceHash(*list) {
 			*list = slices.DeleteFunc(*list, func(s string) bool { return s == cspUnsafeInline })
 		}
 	}
-	if hasNonceHash(scriptSrc) && slices.Contains(scriptSrc, "'strict-dynamic'") {
-		scriptSrc = slices.DeleteFunc(scriptSrc, func(s string) bool {
+	if hasNonceHash(*scriptSrc) && slices.Contains(*scriptSrc, "'strict-dynamic'") {
+		*scriptSrc = slices.DeleteFunc(*scriptSrc, func(s string) bool {
 			return s == "'self'" || s == cspUnsafeInline ||
 				slices.ContainsFunc(cspDangerouslyBroad, func(b string) bool { return strings.HasPrefix(s, b) })
 		})
-	} else if slices.Contains(scriptSrc, "'strict-dynamic'") {
+	} else if slices.Contains(*scriptSrc, "'strict-dynamic'") {
 		return ruleCSPInvalid
 	}
 
@@ -446,31 +477,41 @@ func cspRule(csp, reportOnly string, https bool) string {
 	var active, passive []string
 	for name, sources := range directives {
 		if name != cspScriptSrc && !slices.Contains(cspPassiveDirectives, name) {
-			active = append(active, sources...)
+			active = append(active, *sources...)
 		}
 	}
-	active = append(active, scriptSrc...)
+	active = append(active, *scriptSrc...)
 	for _, name := range cspPassiveDirectives {
-		passive = append(passive, fallback(name, "default-src")...)
+		passive = append(passive, *fallback(name, "default-src")...)
 	}
 	// fallback() yields "*" for an absent directive; that is not an insecure source.
 
-	switch {
-	case containsAny(scriptSrc, unsafeInline) || containsAny(objectSrc, cspDangerouslyBroad):
-		return "csp-implemented-with-unsafe-inline"
-	case https && slices.ContainsFunc(active, insecure):
-		return "csp-implemented-with-insecure-scheme"
-	case slices.Contains(scriptSrc, "'unsafe-eval'") || slices.Contains(styleSrc, "'unsafe-eval'"):
-		return "csp-implemented-with-unsafe-eval"
-	case https && slices.ContainsFunc(passive, insecure):
-		return "csp-implemented-with-insecure-scheme-in-passive-content-only"
-	case containsAny(styleSrc, unsafeInline):
-		return "csp-implemented-with-unsafe-inline-in-style-src-only"
-	}
-	if d := directives["default-src"]; len(d) == 1 && d[0] == "'none'" {
-		if fa, found := directives["form-action"]; found && !containsAny(fa, cspDangerouslyBroad) {
-			return "csp-implemented-with-no-unsafe-default-src-none"
+	result := func() string {
+		switch {
+		case containsAny(*scriptSrc, unsafeInline) || containsAny(*objectSrc, cspDangerouslyBroad):
+			return "csp-implemented-with-unsafe-inline"
+		case https && slices.ContainsFunc(active, insecure):
+			return "csp-implemented-with-insecure-scheme"
+		case slices.Contains(*scriptSrc, "'unsafe-eval'") || slices.Contains(*styleSrc, "'unsafe-eval'"):
+			return "csp-implemented-with-unsafe-eval"
+		case https && slices.ContainsFunc(passive, insecure):
+			return ruleCSPPassiveInsecure
+		case containsAny(*styleSrc, unsafeInline):
+			return ruleCSPStyleOnly
 		}
+		if d := directives["default-src"]; d != nil && len(*d) == 1 && (*d)[0] == cspNone {
+			return ruleCSPNone
+		}
+		return ruleCSPNoUnsafe
+	}()
+	// A passing policy with duplicate report-uri/report-to is reported as such (csp.js 304-316).
+	passing := []string{
+		ruleCSPNoUnsafe, ruleCSPNone,
+		ruleCSPStyleOnly,
+		ruleCSPPassiveInsecure,
 	}
-	return "csp-implemented-with-no-unsafe"
+	if duplicates && slices.Contains(passing, result) {
+		return "csp-implemented-but-duplicate-directives"
+	}
+	return result
 }
