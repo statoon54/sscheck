@@ -10,12 +10,13 @@ import (
 )
 
 // siteURL is the address of a site to open: the one the scan ended on, or
-// else the target as the checker would have scanned it (scheme added).
+// else the target as the checker would have scanned it (scheme added),
+// without the user and password the result masks.
 func siteURL(r *checker.Result) string {
 	if r.EffectiveURL != "" {
-		return r.EffectiveURL
+		return checker.StripURLCredentials(r.EffectiveURL)
 	}
-	return checker.NormalizeURL(r.Target)
+	return checker.StripURLCredentials(checker.NormalizeURL(r.Target))
 }
 
 // siteLink is text, in the accent, with an arrow out of the window after it:

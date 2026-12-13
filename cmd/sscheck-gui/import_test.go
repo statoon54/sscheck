@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"github.com/statoon54/sscheck/internal/checker"
 )
 
 func paste(app *nsgotest.App, text string) {
@@ -240,5 +242,32 @@ func TestLongPathKeepsHostWhole(t *testing.T) {
 	long := app.Find("id:host-1").WindowFrame().Size.Width
 	if d := short - long; d > 1 || d < -1 {
 		t.Errorf("host is %v wide beside a long path, %v alone: want the same", long, short)
+	}
+}
+
+// TestTargetRowMasksCredentials checks that a target's user and password
+// show neither in its row nor in its tooltip.
+func TestTargetRowMasksCredentials(t *testing.T) {
+	app := start(t, tempConfig(t))
+	paste(app, "https://alice:secret@c.com/x")
+	app.Settle()
+	row := textsOf(app.Find("id:host-0")) + textsOf(app.Find("id:rest-0"))
+	if strings.Contains(row, "alice") || strings.Contains(row, "secret") || !strings.Contains(row, "***@c.com") {
+		t.Errorf("row = %q, want the credentials masked", row)
+	}
+	app.Hover("id:host-0")
+	app.WaitFor("text:https://***@c.com/x", time.Second)
+}
+
+// TestSiteURLHasNoCredentials checks that the address a link opens carries
+// no user and password, masked or not.
+func TestSiteURLHasNoCredentials(t *testing.T) {
+	for _, r := range []*checker.Result{
+		{Target: "https://***@c.com/x", EffectiveURL: "https://***@c.com/x"},
+		{Target: "https://***@c.com/x"},
+	} {
+		if got := siteURL(r); got != "https://c.com/x" {
+			t.Errorf("siteURL = %q, want https://c.com/x", got)
+		}
 	}
 }

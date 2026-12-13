@@ -567,3 +567,13 @@ func TestPrintResultShowsCertificateError(t *testing.T) {
 		t.Errorf("warning without a certificate error:\n%s", out)
 	}
 }
+
+// TestValidTargetsMasksCredentials checks that a warning about a target
+// does not print its user and password.
+func TestValidTargetsMasksCredentials(t *testing.T) {
+	_, warnings := validTargets([]string{"ftp://alice:secret@x.org"})
+	warn := strings.Join(warnings, "\n")
+	if strings.Contains(warn, "alice") || strings.Contains(warn, "secret") || !strings.Contains(warn, `"ftp://***@x.org"`) {
+		t.Errorf("warning = %q, want the target masked", warn)
+	}
+}

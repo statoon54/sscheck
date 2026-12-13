@@ -332,8 +332,10 @@ func (c *Checker) doRequest(ctx context.Context, client *http.Client, target, me
 
 // Check analyzes security headers for a single target
 func (c *Checker) Check(target string) *Result {
+	// What the result shows never carries the target's user and password:
+	// it is printed, exported and shared.
 	result := &Result{
-		Target:         target,
+		Target:         MaskURL(target),
 		PresentHeaders: []HeaderInfo{},
 		MissingHeaders: []HeaderInfo{},
 		InfoHeaders:    []HeaderInfo{},
@@ -357,11 +359,11 @@ func (c *Checker) Check(target string) *Result {
 		// Observatory goes on without verification and scores the certificate.
 		if resp, err = c.doRequestWithFallback(ctx, c.insecure, target); err == nil {
 			result.certInvalid = true
-			result.CertificateError = certErrorText(origErr)
+			result.CertificateError = MaskText(certErrorText(origErr))
 		}
 	}
 	if err != nil {
-		result.Error = fmt.Sprintf("Request failed: %v", err)
+		result.Error = MaskText(fmt.Sprintf("Request failed: %v", err))
 		return result
 	}
 	defer func() {
@@ -371,7 +373,7 @@ func (c *Checker) Check(target string) *Result {
 		}
 	}()
 
-	result.EffectiveURL = resp.Request.URL.String()
+	result.EffectiveURL = MaskURL(resp.Request.URL.String())
 	result.StatusCode = resp.StatusCode
 	result.AllHeaders = resp.Header
 
@@ -547,7 +549,7 @@ func (c *Checker) Check(target string) *Result {
 			var certMsg string
 			result.redirectRule, certMsg = c.checkRedirection(parsed.Host, parsed.EscapedPath())
 			if certMsg != "" && result.CertificateError == "" {
-				result.CertificateError = "redirect: " + certMsg
+				result.CertificateError = "redirect: " + MaskText(certMsg)
 			}
 		}
 	}

@@ -77,7 +77,11 @@ func invalidMessage(cx *core.Scope, invalid []string) string {
 	if len(invalid) == 0 {
 		return ""
 	}
-	return locales.ImportInvalid(cx, len(invalid), strings.Join(invalid, ", "))
+	shown := make([]string, len(invalid))
+	for i, t := range invalid {
+		shown[i] = checker.MaskURL(t)
+	}
+	return locales.ImportInvalid(cx, len(invalid), strings.Join(shown, ", "))
 }
 
 // Render shows the screen.
@@ -261,7 +265,8 @@ const targetRowHeight = 40
 // the rest of its address, and the button that takes it out.
 func targetRow(cx *core.Scope, s *State, row core.ListRow) core.Node {
 	colors := ui.ColorsOf(cx)
-	target := func() string { t, _ := s.Targets.At(row.Index()); return t }
+	// The row shows the target without its user and password.
+	target := func() string { t, _ := s.Targets.At(row.Index()); return checker.MaskURL(t) }
 	parts := func() (scheme, host, rest string, explicit bool) { return splitTarget(target()) }
 	id := func(prefix string) func() string {
 		return func() string { return fmt.Sprintf("%s-%d", prefix, row.Index()) }

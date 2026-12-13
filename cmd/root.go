@@ -302,7 +302,7 @@ func validTargets(in []string) (valid, warnings []string) {
 	for _, t := range in {
 		n, err := targetlist.Normalize(t)
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Warning: ignoring invalid target %q: %v", t, errors.Unwrap(err)))
+			warnings = append(warnings, fmt.Sprintf("Warning: ignoring invalid target %q: %v", checker.MaskURL(t), errors.Unwrap(err)))
 			continue
 		}
 		valid = append(valid, n)
