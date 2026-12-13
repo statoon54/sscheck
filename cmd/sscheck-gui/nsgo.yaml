@@ -1,6 +1,9 @@
 name: sscheck
 id: io.github.statoon54.sscheck
-version: 0.1.0
+# The version of a plain `nsgo build`. `make gui`, `make gui-dist` and the
+# release workflow replace it with the last git tag (-version), so the About
+# window of a built app shows the release it comes from.
+version: 0.0.0
 
 # The app's icon: assets/Icon.png, a 1024-pixel render of
 # assets/logo/sscheck-app-icon.svg at the repository's root (the sidebar's

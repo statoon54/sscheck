@@ -32,6 +32,9 @@ GOLINT := golangci-lint
 GUI_DIR := cmd/sscheck-gui
 GUI_PKG := ./$(GUI_DIR)/...
 NSGO := $(GO) tool nsgo
+# The app's version (macOS About window, package names): the last tag without
+# its leading v, as macOS wants numbers only (1.10.0, not 1.10.0-3-gabc-dirty).
+GUI_VERSION ?= $(patsubst v%,%,$(shell git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0"))
 # Packages tested with plain `go test` (the GUI goes through nsgo)
 CLI_PKGS = $$($(GO) list ./... | grep -v /$(GUI_DIR))
 
@@ -88,16 +91,16 @@ uninstall:
 
 # Build the desktop GUI (output in $(GUI_DIR)/dist)
 gui:
-	@echo "$(GREEN)Building sscheck-gui...$(NC)"
-	cd $(GUI_DIR) && $(NSGO) build
+	@echo "$(GREEN)Building sscheck-gui $(GUI_VERSION)...$(NC)"
+	cd $(GUI_DIR) && $(NSGO) build -version $(GUI_VERSION)
 	@echo "$(GREEN)✓ GUI build complete: $(GUI_DIR)/dist$(NC)"
 
 # Build the release packages like the release workflow does, in $(GUI_DIR)/dist/releases:
 # a .dmg (macOS arm64, ad hoc signed) and a .deb, an Arch .pkg.tar.gz and an
-# .AppImage (Linux x64). The app's version is VERSION without its leading v.
+# .AppImage (Linux x64), with the app's version GUI_VERSION.
 gui-dist:
-	@echo "$(GREEN)Packaging sscheck-gui $(VERSION)...$(NC)"
-	cd $(GUI_DIR) && $(NSGO) build -target macos_arm64,linux_x64 -version $(patsubst v%,%,$(VERSION))
+	@echo "$(GREEN)Packaging sscheck-gui $(GUI_VERSION)...$(NC)"
+	cd $(GUI_DIR) && $(NSGO) build -target macos_arm64,linux_x64 -version $(GUI_VERSION)
 	@echo "$(GREEN)✓ Packages: $(GUI_DIR)/dist/releases$(NC)"
 
 # Run the desktop GUI with hot reload
