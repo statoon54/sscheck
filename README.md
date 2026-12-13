@@ -265,7 +265,7 @@ Every key is optional: a missing key keeps its default, and unknown keys are ign
 
 **The file may contain secrets.** The `cookie` and the `headers` (for example `Authorization`) often hold tokens. sscheck writes the file atomically with permissions `0600` and creates its directory with `0700`; keep it that way, do not commit it and do not share it.
 
-**Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. With `--disable-ssl`, certificates are not judged at all and credentials are sent as before.
+**Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. Through an `https://` proxy, certificate errors are never retried without verification (the proxy would not be verified either). With `--disable-ssl`, certificates are not judged at all and credentials are sent as before.
 
 ## Excel export
 

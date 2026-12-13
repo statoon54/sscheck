@@ -288,11 +288,17 @@ func TestHSTSInvalidCert(t *testing.T) {
 }
 
 func TestHSTSInvalidCertWhenHTTPSRedirectsToHTTP(t *testing.T) {
-	server, _ := untrustedServer(t, func(w http.ResponseWriter, r *http.Request) {
+	secure, _ := untrustedServer(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://example.com/", http.StatusFound)
 	})
-	c := New(&Options{Timeout: 5, Method: methodGet, FollowRedirects: false})
-	r := c.Check(server.URL)
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer plain.Close()
+	c := New(&Options{Timeout: 5, Method: methodGet, FollowRedirects: true})
+	routeTo(c, plain, secure)
+	r := c.Check("https://example.com")
+	if !strings.HasPrefix(r.EffectiveURL, "http://") {
+		t.Fatalf("EffectiveURL = %q, want an http URL", r.EffectiveURL)
+	}
 	if !scoreRuleIDs(r)["hsts-invalid-cert"] {
 		t.Errorf("rules = %+v", r.ScoreRules)
 	}
@@ -382,5 +388,101 @@ func TestRedirectionHonoursTimeout(t *testing.T) {
 	}
 	if d := time.Since(start); d > 3*time.Second {
 		t.Errorf("took %v, want about the 1 s timeout", d)
+	}
+}
+
+// connectProxy is a CONNECT proxy that tunnels every request to target and
+// records the headers it receives.
+func connectProxy(t *testing.T, tlsProxy bool, target string) (*httptest.Server, *headerLog) {
+	t.Helper()
+	rec := &headerLog{}
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(r.Header.Clone())
+		hj, ok := w.(http.Hijacker)
+		if !ok || r.Method != http.MethodConnect {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		up, err := (&net.Dialer{}).DialContext(r.Context(), "tcp", target)
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		conn, _, err := hj.Hijack()
+		if err != nil {
+			return
+		}
+		go func() { io.Copy(up, conn); up.Close() }()   //nolint:errcheck // test tunnel
+		go func() { io.Copy(conn, up); conn.Close() }() //nolint:errcheck // test tunnel
+	})
+	var s *httptest.Server
+	if tlsProxy {
+		s = httptest.NewTLSServer(h)
+	} else {
+		s = httptest.NewServer(h)
+	}
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	t.Cleanup(s.Close)
+	return s, rec
+}
+
+func proxyWithCredentials(t *testing.T, s *httptest.Server) string {
+	t.Helper()
+	u := mustURL(t, s.URL)
+	u.User = url.UserPassword("proxyuser", "proxypass")
+	return u.String()
+}
+
+func TestHTTPSProxyWithUntrustedCertificateIsNotBlamedOnTheSite(t *testing.T) {
+	target, _ := untrustedServer(t, nil)
+	proxy, rec := connectProxy(t, true, target.Listener.Addr().String())
+	c := New(&Options{
+		Timeout: 5, Method: methodGet, ProxyURL: proxyWithCredentials(t, proxy), RedirectCheck: true,
+		Cookie: "session=secret",
+	})
+	if c.insecure != nil {
+		t.Fatal("an unverified client exists behind an https proxy")
+	}
+	r := c.Check("https://example.com")
+	if !strings.Contains(r.Error, "proxyconnect") {
+		t.Errorf("Error = %q, want the proxy error", r.Error)
+	}
+	if r.CertificateError != "" || r.certInvalid || len(r.ScoreRules) != 0 {
+		t.Errorf("proxy blamed on the site: %q %+v", r.CertificateError, r.ScoreRules)
+	}
+	for _, h := range rec.all() {
+		if h.Get("Proxy-Authorization") != "" {
+			t.Errorf("credentials sent to an unverified proxy: %v", h)
+		}
+	}
+	// The redirection check fails the same way: no certificate verdict.
+	if rule, msg := c.checkRedirection("example.com", "/"); rule != "redirection-not-needed-no-http" || msg != "" {
+		t.Errorf("redirection = %q, %q", rule, msg)
+	}
+}
+
+func TestHTTPProxyKeepsTheRetryWithoutCredentials(t *testing.T) {
+	target, seen := untrustedServer(t, nil)
+	proxy, _ := connectProxy(t, false, target.Listener.Addr().String())
+	c := New(&Options{
+		Timeout: 5, Method: methodGet, ProxyURL: proxyWithCredentials(t, proxy),
+		Cookie: "session=secret", CustomHeaders: map[string]string{"Authorization": "Bearer secret"},
+	})
+	if c.insecure == nil {
+		t.Fatal("no unverified client behind an http proxy")
+	}
+	r := c.Check("https://example.com")
+	if r.Error != "" || !scoreRuleIDs(r)["hsts-invalid-cert"] || r.CertificateError == "" {
+		t.Fatalf("Error %q, CertificateError %q, rules %+v", r.Error, r.CertificateError, r.ScoreRules)
+	}
+	got := seen.all()
+	if len(got) == 0 {
+		t.Fatal("the unverified request never arrived")
+	}
+	for _, h := range got {
+		if h.Get("Cookie") != "" || h.Get("Authorization") != "" {
+			t.Errorf("credentials sent over unverified TLS: %v", h)
+		}
 	}
 }

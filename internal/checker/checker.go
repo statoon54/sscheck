@@ -83,10 +83,18 @@ type Checker struct {
 // New creates a new Checker instance
 func New(opts *Options) *Checker {
 	c := &Checker{opts: opts, client: newClient(opts, opts.DisableSSL)}
-	if !opts.DisableSSL {
+	// Through an https proxy, a transport that skips verification would skip
+	// the proxy's too, and send it its credentials: no unverified retry.
+	if !opts.DisableSSL && !httpsProxy(opts.ProxyURL) {
 		c.insecure = newClient(opts, true)
 	}
 	return c
+}
+
+// httpsProxy reports whether the proxy URL is an https one.
+func httpsProxy(proxy string) bool {
+	u, err := url.Parse(proxy)
+	return err == nil && strings.EqualFold(u.Scheme, schemeHTTPS)
 }
 
 // newClient builds an HTTP client from the options; skipVerify turns off the

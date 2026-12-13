@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -32,8 +33,13 @@ type hop struct {
 }
 
 // isCertError reports whether err is a failed certificate verification.
+// An error from the connection to the proxy is never the site's.
 func isCertError(err error) bool {
 	var certErr *tls.CertificateVerificationError
+	var opErr *net.OpError
+	if errors.As(err, &opErr) && opErr.Op == "proxyconnect" {
+		return false
+	}
 	return errors.As(err, &certErr)
 }
 
