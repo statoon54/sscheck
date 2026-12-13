@@ -355,12 +355,13 @@ func TestResultsTableFits(t *testing.T) {
 	}
 }
 
-// TestSiteColumnTakesTheRoom checks that the Site column, not Missing,
-// grows with the table, so long addresses show whole in a wide window.
+// TestSiteColumnTakesTheRoom checks that the Site column, not the others,
+// grows with the table, so long addresses show whole in a wide window, and
+// that the other columns fit their titles beside the sort button.
 func TestSiteColumnTakesTheRoom(t *testing.T) {
-	fixed := core.Points(statusWidth + scoreWidth + gradeWidth + missingWidth)
-	for _, width := range []core.Points{400, 1400} {
-		site := siteColumnWidth(width)
+	const fixed = 350
+	for _, width := range []core.Points{300, 1400} {
+		site := siteColumnWidth(width, fixed)
 		if site < minSiteWidth {
 			t.Errorf("width %v: Site = %v, below its minimum %v", width, site, minSiteWidth)
 		}
@@ -368,7 +369,41 @@ func TestSiteColumnTakesTheRoom(t *testing.T) {
 			t.Errorf("width %v: columns total %v, want the table's width", width, site+fixed)
 		}
 	}
-	if site := siteColumnWidth(1400); site <= missingWidth {
-		t.Errorf("in a wide table Site (%v) should be wider than Missing (%v)", site, missingWidth)
+	if got, want := fittedWidth(50.4, 64), core.Points(51+sortButtonWidth+2*cellPadding+2); got != want {
+		t.Errorf("fittedWidth(50.4) = %v, want %v", got, want)
+	}
+	if got := fittedWidth(10, 64); got != 64 {
+		t.Errorf("fittedWidth of a short title = %v, want the minimum 64", got)
+	}
+}
+
+// TestColumnTitlesFit checks, in English and French, that every column's
+// title shows whole beside its sort button.
+func TestColumnTitlesFit(t *testing.T) {
+	for _, locale := range []string{"en-US", "fr-FR"} {
+		t.Run(locale, func(t *testing.T) {
+			deps := Deps{ConfigPath: tempConfig(t), Scan: reporting(mockupResults()), Now: time.Now}
+			env := core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: locale}
+			app := nsgotest.Start(t, NewRoot(deps), nsgotest.Size(1100, 720), nsgotest.Environment(env))
+			// The text a title would need, measured where nothing cuts it.
+			var measure func(string) float32
+			nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				measure = func(s string) float32 { return cx.MeasureText(s, core.Font{Size: tableFontSize}).Width }
+				return core.View{}
+			}, nsgotest.Environment(env))
+			runScan(app, sixServers)
+			app.WaitFor("id:row-5", 5*time.Second)
+			app.Settle()
+			for _, key := range resultKeys {
+				button := app.Find("id:sort:" + key)
+				title := button.Parent.Children[0]
+				if w := float32(title.WindowFrame().Size.Width); w+0.5 < measure(title.Text) {
+					t.Errorf("%s: title %q is %v wide, needs %v", key, title.Text, w, measure(title.Text))
+				}
+				if r, l := right(title), float32(button.WindowFrame().Origin.X); r > l+0.5 {
+					t.Errorf("%s: title ends at %v, under its sort button at %v", key, r, l)
+				}
+			}
+		})
 	}
 }

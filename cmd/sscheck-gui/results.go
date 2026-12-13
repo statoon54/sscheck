@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,23 +20,38 @@ import (
 // detailWidth is the detail panel's width.
 const detailWidth = 330
 
-// Widths of the results table's columns. The Site column, the first,
-// takes the room the others leave, at least minSiteWidth, so that long
-// addresses show whole in a wide window and every column shows in the table
-// without scrolling sideways. Missing holds a count or a failed site's error,
-// cut with an ellipsis and whole in its tooltip.
+// Widths of the results table's columns. Status, Score, Grade and Missing
+// fit their titles beside their sort buttons, at least their minimum here;
+// the Site column, the first, takes the room they leave, at least
+// minSiteWidth, so that long addresses show whole in a wide window and every
+// column shows in the table without scrolling sideways. Missing holds a count
+// or a failed site's error, cut with an ellipsis and whole in its tooltip.
 const (
-	minSiteWidth = 150
-	statusWidth  = 64
-	scoreWidth   = 60
-	gradeWidth   = 64
-	missingWidth = 130
+	minSiteWidth    = 110
+	minStatusWidth  = 64
+	minScoreWidth   = 60
+	minGradeWidth   = 64
+	minMissingWidth = 100
 )
 
-// siteColumnWidth is the Site column's width in a table width wide.
-func siteColumnWidth(width core.Points) core.Points {
-	return max(core.Points(minSiteWidth), width-(statusWidth+scoreWidth+gradeWidth+missingWidth))
+// cellPadding is a cell's and a title's padding on each side.
+const cellPadding = 8
+
+// fittedWidth is the width of a column whose title is titleWidth wide: room
+// for the title, its sort button and the padding, at least minWidth.
+func fittedWidth(titleWidth float32, minWidth core.Points) core.Points {
+	return max(minWidth, core.Points(math.Ceil(float64(titleWidth)))+sortButtonWidth+2*cellPadding+2)
 }
+
+// siteColumnWidth is the Site column's width in a table width wide whose
+// other columns take fixed.
+func siteColumnWidth(width, fixed core.Points) core.Points {
+	return max(core.Points(minSiteWidth), width-fixed)
+}
+
+// tableFontSize is the results table's font size, which its titles use:
+// datatable's default.
+const tableFontSize = 14
 
 // sortButtonWidth is the room a sortable column's title gives its sort
 // button.
@@ -311,13 +327,23 @@ func resultsTable(cx *core.Scope, s *State, view *core.Memo[[]int]) core.Node {
 // resultColumns are the table's columns in a table width wide, the first
 // taking the room the others leave.
 func resultColumns(cx *core.Scope, width core.Points) []datatable.Column {
-	return []datatable.Column{
-		{Key: colSite, Title: locales.ResColSite(cx), Width: siteColumnWidth(width), Align: columnAlign(colSite), Sortable: true},
-		{Key: colStatus, Title: locales.ResColStatus(cx), Width: statusWidth, Align: columnAlign(colStatus), Sortable: true},
-		{Key: colScore, Title: locales.ResColScore(cx), Width: scoreWidth, Align: columnAlign(colScore), Sortable: true},
-		{Key: colGrade, Title: locales.ResColGrade(cx), Width: gradeWidth, Align: columnAlign(colGrade), Sortable: true},
-		{Key: colMissing, Title: locales.ResColMissing(cx), Width: missingWidth, Align: columnAlign(colMissing), Sortable: true},
+	fit := func(key, title string, minWidth core.Points) datatable.Column {
+		w := fittedWidth(cx.MeasureText(title, core.Font{Size: tableFontSize}).Width, minWidth)
+		return datatable.Column{Key: key, Title: title, Width: w, Align: columnAlign(key), Sortable: true}
 	}
+	cols := []datatable.Column{
+		{Key: colSite, Title: locales.ResColSite(cx), Align: columnAlign(colSite), Sortable: true},
+		fit(colStatus, locales.ResColStatus(cx), minStatusWidth),
+		fit(colScore, locales.ResColScore(cx), minScoreWidth),
+		fit(colGrade, locales.ResColGrade(cx), minGradeWidth),
+		fit(colMissing, locales.ResColMissing(cx), minMissingWidth),
+	}
+	var fixed core.Points
+	for i := 1; i < len(cols); i++ {
+		fixed += cols[i].Width
+	}
+	cols[0].Width = siteColumnWidth(width, fixed)
+	return cols
 }
 
 // columnAlign is where the column key puts its title and its cells: the
@@ -340,10 +366,10 @@ func tableStyles(cx *core.Scope) datatable.Styles {
 	colors := ui.ColorsOf(cx).Now()
 	return datatable.Styles{
 		Header:      core.Style{Background: colors.Inset, Color: colors.Muted, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border},
-		HeaderCell:  core.Style{Padding: core.Symmetric(0, 8)},
+		HeaderCell:  core.Style{Padding: core.Symmetric(0, cellPadding)},
 		Row:         core.Style{Borders: core.Edges{Bottom: 1}, BorderColor: colors.Line},
 		RowSelected: core.Style{Background: themeColor(cx, "sel")},
-		Cell:        core.Style{Padding: core.Symmetric(0, 8)},
+		Cell:        core.Style{Padding: core.Symmetric(0, cellPadding)},
 		FixedEdge:   core.Style{Background: colors.Border},
 		CellTooltip: ui.TypeCaption.Merge(core.Style{Padding: core.Symmetric(4, 8), CornerRadius: 4, MaxWidth: core.Pt(320),
 			Background: colors.Text, Color: colors.Background}),
