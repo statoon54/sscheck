@@ -363,7 +363,7 @@ func (c *Checker) Check(target string) *Result {
 		}
 	}
 	if err != nil {
-		result.Error = MaskText(fmt.Sprintf("Request failed: %v", err))
+		result.Error = MaskText("Request failed: " + requestError(err))
 		return result
 	}
 	defer func() {
