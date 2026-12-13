@@ -351,6 +351,71 @@ func TestNoCredentialsOverUnverifiedTLS(t *testing.T) {
 	}
 }
 
+// Go turns the userinfo of a URL into an Authorization header: it is a
+// credential too, kept from a peer whose certificate was not verified.
+func TestNoURLCredentialsOverUnverifiedTLS(t *testing.T) {
+	var redirectTo string
+	server, rec := untrustedServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" && redirectTo != "" {
+			http.Redirect(w, r, redirectTo, http.StatusFound)
+		}
+	})
+	withUser := func(path string) string {
+		u := mustURL(t, server.URL)
+		u.User, u.Path = url.UserPassword("alice", "secret"), path
+		return u.String()
+	}
+	for _, follow := range []bool{false, true} {
+		redirectTo = ""
+		if follow {
+			redirectTo = withUser("/next")
+		}
+		before := len(rec.all())
+		r := New(&Options{Timeout: 5, Method: methodGet, FollowRedirects: follow}).Check(withUser("/"))
+		if r.CertificateError == "" {
+			t.Fatalf("follow %v: expected a certificate error (error %q)", follow, r.Error)
+		}
+		seen := rec.all()[before:]
+		if len(seen) == 0 || follow && len(seen) < 2 {
+			t.Fatalf("follow %v: %d unverified requests arrived", follow, len(seen))
+		}
+		for _, h := range seen {
+			if h.Get("Authorization") != "" {
+				t.Errorf("follow %v: URL credentials sent over unverified TLS: %v", follow, h)
+			}
+		}
+	}
+
+	// Verification turned off by the user: the URL credentials go as asked.
+	before := len(rec.all())
+	New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true}).Check(withUser("/plain"))
+	if seen := rec.all()[before:]; len(seen) == 0 || seen[0].Get("Authorization") == "" {
+		t.Errorf("DisableSSL requests = %v", seen)
+	}
+}
+
+func TestRedirectionNoURLCredentialsOverUnverifiedTLS(t *testing.T) {
+	secure, rec := untrustedServer(t, nil)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://alice:secret@example.com/", http.StatusMovedPermanently)
+	}))
+	defer redirecting.Close()
+	c := New(&Options{Timeout: 5, Method: methodGet})
+	routeTo(c, redirecting, secure)
+	if rule, _ := c.checkRedirection("example.com", "/"); rule != "redirection-invalid-cert" {
+		t.Fatalf("rule = %q", rule)
+	}
+	seen := rec.all()
+	if len(seen) == 0 {
+		t.Fatal("the unverified request never arrived")
+	}
+	for _, h := range seen {
+		if h.Get("Authorization") != "" {
+			t.Errorf("URL credentials sent over unverified TLS: %v", h)
+		}
+	}
+}
+
 func TestRedirectionNoCredentialsOverUnverifiedTLS(t *testing.T) {
 	secure, rec := untrustedServer(t, nil)
 	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -104,8 +104,25 @@ func New(opts *Options) *Checker {
 	// the proxy's too, and send it its credentials: no unverified retry.
 	if !opts.DisableSSL && !httpsProxy(opts.ProxyURL) {
 		c.insecure = newClient(opts, true)
+		withoutURLCredentials(c.insecure)
 	}
 	return c
+}
+
+// withoutURLCredentials drops the userinfo of every URL the client is
+// redirected to: Go would send it as an Authorization header.
+func withoutURLCredentials(client *http.Client) {
+	next := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		req.URL.User = nil
+		if next != nil {
+			return next(req, via)
+		}
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		return nil
+	}
 }
 
 // httpsProxy reports whether the proxy URL is an https one.
@@ -272,6 +289,11 @@ func (c *Checker) doRequest(client *http.Client, target, method string) (*http.R
 			"unsupported scheme %q: only http and https are allowed",
 			parsed.Scheme,
 		)
+	}
+
+	if !c.mayAuthenticate(client) {
+		// Go would send the URL's userinfo as an Authorization header.
+		parsed.User = nil
 	}
 
 	req, err := http.NewRequestWithContext(

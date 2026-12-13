@@ -118,8 +118,9 @@ func (c *Checker) checkRedirection(host, path string) (rule, certMsg string) {
 
 // followHTTP requests start with GET and follows redirects by hand, up to
 // maxRedirects, whatever the client's own redirect policy. The cookie and the
-// custom headers go only to https URLs of the starting host, and never when
-// the client does not verify certificates because of an untrusted one.
+// custom headers go only to https URLs of the starting host, and never, nor
+// any URL userinfo, when the client does not verify certificates because of
+// an untrusted one.
 func (c *Checker) followHTTP(ctx context.Context, client *http.Client, start *url.URL) ([]hop, error) {
 	authenticate := c.mayAuthenticate(client)
 	noFollow := *client
@@ -128,7 +129,11 @@ func (c *Checker) followHTTP(ctx context.Context, client *http.Client, start *ur
 	var hops []hop
 	cur := start
 	for {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, cur.String(), http.NoBody)
+		reqURL := *cur
+		if !authenticate {
+			reqURL.User = nil // Go would send it as an Authorization header
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL.String(), http.NoBody)
 		if err != nil {
 			return hops, fmt.Errorf("creating the request: %w", err)
 		}
