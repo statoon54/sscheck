@@ -115,13 +115,7 @@ func withoutURLCredentials(client *http.Client) {
 	next := client.CheckRedirect
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		req.URL.User = nil
-		if next != nil {
-			return next(req, via)
-		}
-		if len(via) >= maxRedirects {
-			return fmt.Errorf("stopped after %d redirects", maxRedirects)
-		}
-		return nil
+		return next(req, via)
 	}
 }
 
@@ -164,10 +158,16 @@ func newClient(opts *Options, skipVerify bool) *http.Client {
 		Timeout:   time.Duration(opts.Timeout) * time.Second,
 	}
 
-	if !opts.FollowRedirects {
-		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if !opts.FollowRedirects {
 			return http.ErrUseLastResponse
 		}
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
+		}
+		// The redirect is followed: its cookies are in the jar, as Observatory's.
+		recordCookies(req.Response)
+		return nil
 	}
 
 	return client
@@ -241,8 +241,8 @@ func readHTML(resp *http.Response) (content string, asHTML bool) {
 }
 
 // doRequestWithFallback makes an HTTP request with automatic fallback to GET if HEAD fails
-func (c *Checker) doRequestWithFallback(client *http.Client, target string) (*http.Response, error) {
-	resp, err := c.doRequest(client, target, c.opts.Method)
+func (c *Checker) doRequestWithFallback(ctx context.Context, client *http.Client, target string) (*http.Response, error) {
+	resp, err := c.doRequest(ctx, client, target, c.opts.Method)
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +256,11 @@ func (c *Checker) doRequestWithFallback(client *http.Client, target string) (*ht
 				fmt.Printf("Failed to close response body: %v\n", err)
 			}
 		}()
-		return c.doRequest(client, target, methodGet)
+		// Only the cookies of the GET chain count, as Observatory makes no HEAD.
+		if jar, ok := ctx.Value(cookieJarKey{}).(*cookieJar); ok {
+			jar.reset()
+		}
+		return c.doRequest(ctx, client, target, methodGet)
 	}
 
 	return resp, nil
@@ -279,7 +283,7 @@ func (c *Checker) mayAuthenticate(client *http.Client) bool {
 }
 
 // doRequest creates and executes an HTTP request with the specified method
-func (c *Checker) doRequest(client *http.Client, target, method string) (*http.Response, error) {
+func (c *Checker) doRequest(ctx context.Context, client *http.Client, target, method string) (*http.Response, error) {
 	parsed, err := url.Parse(target)
 	if err != nil {
 		return nil, fmt.Errorf("invalid target URL: %w", err)
@@ -297,7 +301,7 @@ func (c *Checker) doRequest(client *http.Client, target, method string) (*http.R
 	}
 
 	req, err := http.NewRequestWithContext(
-		context.Background(),
+		ctx,
 		method,
 		parsed.String(),
 		http.NoBody,
@@ -344,11 +348,14 @@ func (c *Checker) Check(target string) *Result {
 		target = appendPort(target, c.opts.Port)
 	}
 
-	// Make request with fallback to GET if HEAD fails
-	resp, err := c.doRequestWithFallback(c.client, target)
+	// Make request with fallback to GET if HEAD fails. The jar gathers the
+	// cookies of the whole redirect chain, the retry below included.
+	jar := &cookieJar{}
+	ctx := withCookieJar(context.Background(), jar)
+	resp, err := c.doRequestWithFallback(ctx, c.client, target)
 	if origErr := err; err != nil && c.insecure != nil && isCertError(err) {
 		// Observatory goes on without verification and scores the certificate.
-		if resp, err = c.doRequestWithFallback(c.insecure, target); err == nil {
+		if resp, err = c.doRequestWithFallback(ctx, c.insecure, target); err == nil {
 			result.certInvalid = true
 			result.CertificateError = certErrorText(origErr)
 		}
@@ -522,8 +529,11 @@ func (c *Checker) Check(target string) *Result {
 	// Analyze cookies
 	// Cookies are always analysed because the score depends on them; they are
 	// kept in the result only when the caller asked to see them.
+	// Like Observatory, the cookies of every response of the chain count, but
+	// only the final response's raw lines are checked for an invalid SameSite.
+	recordCookies(resp)
 	hasHSTS := getHeaderValue(resp.Header, headerStrictTransportSecurity) != ""
-	result.Cookies = analyzeCookies(resp.Cookies(), isHTTPS, hasHSTS)
+	result.Cookies = analyzeCookies(jar.all(), isHTTPS, hasHSTS)
 	markInvalidSameSite(result.Cookies, resp.Header.Values("Set-Cookie"))
 
 	// Analyze CORS

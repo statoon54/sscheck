@@ -521,6 +521,7 @@ $ sscheck github.com
 - Checks for `HttpOnly` flag
 - Validates `SameSite` attribute (Strict, Lax, None)
 - Identifies session cookies and CSRF tokens
+- Reads the cookies of every response of the redirect chain, as Observatory's cookie jar does: a later response replaces a cookie with the same name, domain and path, and a cookie for another domain is refused. An invalid `SameSite` value is detected on the final response only, as upstream
 
 ### CORS Configuration (`--cors`)
 

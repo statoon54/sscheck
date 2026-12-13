@@ -3,8 +3,11 @@ package checker
 import (
 	"bytes"
 	"context"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -1232,4 +1235,100 @@ func TestCheckHEADSendsHEAD(t *testing.T) {
 	if method != methodHead {
 		t.Errorf("method = %s, want HEAD", method)
 	}
+}
+
+// cookieSite answers / with a redirect to /final; each path sets the given
+// Set-Cookie lines.
+func cookieSite(t *testing.T, first, final []string) *httptest.Server {
+	t.Helper()
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		if r.URL.Path == "/final" {
+			for _, line := range final {
+				w.Header().Add("Set-Cookie", line)
+			}
+			return
+		}
+		for _, line := range first {
+			w.Header().Add("Set-Cookie", line)
+		}
+		http.Redirect(w, r, "/final", http.StatusFound)
+	}))
+	s.Config.ErrorLog = log.New(io.Discard, "", 0)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func cookieNames(r *Result) []string {
+	var names []string
+	for _, c := range r.Cookies {
+		names = append(names, c.Name)
+	}
+	return names
+}
+
+// Observatory reads the cookie jar of the whole redirect chain, not only the
+// final response.
+func TestCookiesAcrossRedirects(t *testing.T) {
+	scan := func(s *httptest.Server) *Result {
+		t.Helper()
+		r := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true, FollowRedirects: true, ShowCookies: true}).Check(s.URL)
+		if r.Error != "" || !strings.HasSuffix(r.EffectiveURL, "/final") {
+			t.Fatalf("error %q, effective URL %q", r.Error, r.EffectiveURL)
+		}
+		return r
+	}
+
+	t.Run("cookie set only on the redirect", func(t *testing.T) {
+		r := scan(cookieSite(t, []string{"sessionid=abc; Path=/"}, nil))
+		if names := cookieNames(r); len(names) != 1 || names[0] != "sessionid" {
+			t.Errorf("cookies %v, want the redirect's sessionid", names)
+		}
+		if ruleByID(r, "cookies-session-without-secure-flag") == nil {
+			t.Errorf("rules %+v", r.ScoreRules)
+		}
+	})
+
+	t.Run("a later hop replaces the same cookie", func(t *testing.T) {
+		r := scan(cookieSite(t,
+			[]string{"sessionid=a; Path=/"},
+			[]string{"sessionid=b; Path=/; Secure; HttpOnly; SameSite=Lax"}))
+		if len(r.Cookies) != 1 || !r.Cookies[0].Secure {
+			t.Errorf("cookies %+v, want the final hop's secure sessionid only", r.Cookies)
+		}
+		if ruleByID(r, "cookies-secure-with-httponly-sessions-and-samesite") == nil {
+			t.Errorf("rules %+v", r.ScoreRules)
+		}
+	})
+
+	t.Run("another path is another cookie", func(t *testing.T) {
+		r := scan(cookieSite(t,
+			[]string{"sessionid=a; Path=/app"},
+			[]string{"sessionid=b; Path=/; Secure; HttpOnly; SameSite=Lax"}))
+		if len(r.Cookies) != 2 {
+			t.Errorf("cookies %+v, want both", r.Cookies)
+		}
+	})
+
+	t.Run("a cookie for another domain is refused, as a jar does", func(t *testing.T) {
+		r := scan(cookieSite(t, []string{"sessionid=a; Domain=other.test"}, nil))
+		if len(r.Cookies) != 0 {
+			t.Errorf("cookies %+v, want none", r.Cookies)
+		}
+		if ruleByID(r, "cookies-session-without-secure-flag") != nil {
+			t.Errorf("rules %+v", r.ScoreRules)
+		}
+	})
+
+	t.Run("each target has its own jar", func(t *testing.T) {
+		with := cookieSite(t, []string{"sessionid=abc; Path=/"}, nil)
+		without := cookieSite(t, nil, nil)
+		targets := []string{with.URL, without.URL, with.URL, without.URL}
+		rs := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true, FollowRedirects: true, ShowCookies: true, Workers: 4}).CheckAll(targets)
+		for i, r := range rs {
+			if want := 1 - i%2; len(r.Cookies) != want {
+				t.Errorf("%s: cookies %v, want %d", targets[i], cookieNames(r), want)
+			}
+		}
+	})
 }
