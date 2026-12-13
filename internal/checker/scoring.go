@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 var (
@@ -20,41 +21,18 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	result.ScoreRules = []ScoreRule{} // Initialize
 	sc := &scorer{result: result}
 
-	// CSP scoring - check if present and for issues
+	// CSP scoring
 	cspHeader := getHeaderByName(result.PresentHeaders, headerContentSecurityPolicy)
-	if cspHeader == nil {
-		sc.add("csp-not-implemented")
-	} else {
-		// CSP is present, check for unsafe directives in issues
-		// Mozilla Observatory applies -20 for:
-		// 1. unsafe-inline in script-src
-		// 2. data: in script-src
-		// 3. overly broad sources (https:, http:, *) in script-src or object-src
-		// 4. missing script-src or object-src (no default-src fallback)
-		hasUnsafeImplementation := false
-		hasUnsafeEval := false
-
-		for _, issue := range cspHeader.Issues {
-			issueLower := strings.ToLower(issue)
-
-			// Check for unsafe implementation (-20)
-			if !hasUnsafeImplementation {
-				if (strings.Contains(issueLower, "unsafe-inline") && strings.Contains(issueLower, "script-src")) ||
-					(strings.Contains(issueLower, "data:") && strings.Contains(issueLower, "script-src")) ||
-					(strings.Contains(issueLower, "overly broad") && (strings.Contains(issueLower, "script-src") || strings.Contains(issueLower, "object-src"))) ||
-					strings.Contains(issueLower, "missing script-src") ||
-					strings.Contains(issueLower, "missing object-src") {
-					sc.add("csp-implemented-with-unsafe-inline")
-					hasUnsafeImplementation = true
-				}
-			}
-
-			// Check for unsafe-eval (-10)
-			if !hasUnsafeEval && strings.Contains(issueLower, "unsafe-eval") {
-				sc.add("csp-implemented-with-unsafe-eval")
-				hasUnsafeEval = true
-			}
+	cspValue, cspReportOnly := "", getHeaderValue(result.AllHeaders, headerContentSecurityPolicyReportOnly)
+	if cspHeader != nil {
+		cspValue = cspHeader.Value
+	}
+	for _, id := range cspRules(cspValue, cspReportOnly) {
+		// Observatory only flags insecure schemes on HTTPS sites.
+		if !isHTTPS && strings.HasPrefix(id, "csp-implemented-with-insecure-scheme") {
+			continue
 		}
+		sc.add(id)
 	}
 
 	// Cookie scoring - only if cookies were analyzed
@@ -365,4 +343,146 @@ func isExternalScript(src, baseURL string) bool {
 // Grade converts a numeric score to its Mozilla Observatory letter grade.
 func Grade(score int) string {
 	return scoreToGrade(score)
+}
+
+const (
+	cspScriptSrc    = "script-src"
+	cspUnsafeInline = "'unsafe-inline'"
+	ruleCSPInvalid  = "csp-header-invalid"
+	ruleCSPMissing  = "csp-not-implemented"
+)
+
+// cspDangerouslyBroad are the sources Observatory treats as allowing almost anything.
+var cspDangerouslyBroad = []string{"ftp:", "http:", "https:", "*", "http://*", "http://*.*", "https://*", "https://*.*"}
+
+// cspPassiveDirectives are the directives that only load passive content.
+var cspPassiveDirectives = []string{"img-src", "media-src"}
+
+// cspNonceHashPrefixes start the nonce and hash sources.
+var cspNonceHashPrefixes = []string{"'sha256-", "'sha384-", "'sha512-", "'nonce-"}
+
+// parseCSPPolicies parses the (possibly comma-joined) policies of a
+// Content-Security-Policy header into directive -> sources. The first
+// occurrence of a directive wins. ok is false when the header is invalid.
+func parseCSPPolicies(csp string) (directives map[string][]string, ok bool) {
+	directives = map[string][]string{}
+	for _, c := range csp {
+		if c > unicode.MaxASCII || unicode.IsControl(c) {
+			return nil, false
+		}
+	}
+	for policy := range strings.SplitSeq(csp, ",") {
+		for part := range strings.SplitSeq(policy, ";") {
+			fields := strings.Fields(part)
+			if len(fields) == 0 {
+				continue
+			}
+			name := strings.ToLower(fields[0])
+			for _, c := range name {
+				if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+					return nil, false
+				}
+			}
+			if _, seen := directives[name]; !seen {
+				directives[name] = fields[1:]
+			}
+		}
+	}
+	return directives, true
+}
+
+// cspRules returns the Observatory rule IDs earned by a Content-Security-Policy
+// header value and a Content-Security-Policy-Report-Only header value.
+// Follows mdn-http-observatory v1.7.2 src/analyzer/tests/csp.js; unlike
+// Observatory, which keeps only the first matching result, the penalties
+// are all returned.
+func cspRules(csp, reportOnly string) []string {
+	if strings.TrimSpace(csp) == "" {
+		if strings.TrimSpace(reportOnly) != "" {
+			return []string{"csp-not-implemented-but-reporting-enabled"}
+		}
+		return []string{ruleCSPMissing}
+	}
+	directives, ok := parseCSPPolicies(csp)
+	if !ok {
+		return []string{ruleCSPInvalid}
+	}
+	if len(directives) == 0 {
+		return []string{ruleCSPMissing}
+	}
+
+	fallback := func(names ...string) []string {
+		for _, n := range names {
+			if v, found := directives[n]; found {
+				return slices.Clone(v)
+			}
+		}
+		return []string{"*"}
+	}
+	objectSrc := fallback("object-src", "default-src")
+	scriptSrc := fallback(cspScriptSrc, "default-src")
+	styleSrc := fallback("style-src", "default-src")
+
+	hasNonceHash := func(sources []string) bool {
+		return slices.ContainsFunc(sources, func(s string) bool {
+			return slices.ContainsFunc(cspNonceHashPrefixes, func(p string) bool { return strings.HasPrefix(s, p) })
+		})
+	}
+	for _, list := range []*[]string{&scriptSrc, &styleSrc} {
+		if hasNonceHash(*list) {
+			*list = slices.DeleteFunc(*list, func(s string) bool { return s == cspUnsafeInline })
+		}
+	}
+	if hasNonceHash(scriptSrc) && slices.Contains(scriptSrc, "'strict-dynamic'") {
+		scriptSrc = slices.DeleteFunc(scriptSrc, func(s string) bool {
+			return s == "'self'" || s == cspUnsafeInline ||
+				slices.ContainsFunc(cspDangerouslyBroad, func(b string) bool { return strings.HasPrefix(s, b) })
+		})
+	} else if slices.Contains(scriptSrc, "'strict-dynamic'") {
+		return []string{ruleCSPInvalid}
+	}
+
+	containsAny := func(sources, set []string) bool {
+		return slices.ContainsFunc(sources, func(s string) bool { return slices.Contains(set, s) })
+	}
+	unsafeInline := append([]string{cspUnsafeInline, "data:"}, cspDangerouslyBroad...)
+	insecure := func(s string) bool { return strings.HasPrefix(s, "http:") || strings.HasPrefix(s, "ftp:") }
+
+	var active, passive []string
+	for name, sources := range directives {
+		if name != cspScriptSrc && !slices.Contains(cspPassiveDirectives, name) {
+			active = append(active, sources...)
+		}
+	}
+	active = append(active, scriptSrc...)
+	for _, name := range cspPassiveDirectives {
+		passive = append(passive, fallback(name, "default-src")...)
+	}
+	// fallback() yields "*" for an absent directive; that is not an insecure source.
+
+	var ids []string
+	if containsAny(scriptSrc, unsafeInline) || containsAny(objectSrc, cspDangerouslyBroad) {
+		ids = append(ids, "csp-implemented-with-unsafe-inline")
+	}
+	switch {
+	case slices.ContainsFunc(active, insecure):
+		ids = append(ids, "csp-implemented-with-insecure-scheme")
+	case slices.ContainsFunc(passive, insecure):
+		ids = append(ids, "csp-implemented-with-insecure-scheme-in-passive-content-only")
+	}
+	if slices.Contains(scriptSrc, "'unsafe-eval'") || slices.Contains(styleSrc, "'unsafe-eval'") {
+		ids = append(ids, "csp-implemented-with-unsafe-eval")
+	}
+	if len(ids) > 0 {
+		return ids
+	}
+	if containsAny(styleSrc, unsafeInline) {
+		return nil // unsafe-inline in style-src only: no penalty, no bonus
+	}
+	if d := directives["default-src"]; len(d) == 1 && d[0] == "'none'" {
+		if fa, found := directives["form-action"]; found && !containsAny(fa, cspDangerouslyBroad) {
+			return []string{"csp-implemented-with-no-unsafe-default-src-none"}
+		}
+	}
+	return []string{"csp-implemented-with-no-unsafe"}
 }

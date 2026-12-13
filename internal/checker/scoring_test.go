@@ -3,6 +3,7 @@ package checker
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,9 +121,9 @@ func TestApplyObservatoryScoring(t *testing.T) {
 				},
 			},
 			isHTTPS:       true,
-			expectedScore: 130,
+			expectedScore: 135,
 			expectedGrade: gradeAPlus,
-			explanation:   "100 + 5 (cookies secure) + 5 (referrer private) + 5 (hsts preload) + 5 (xfo present) + 10 (corp same-origin) = 130",
+			explanation:   "100 + 5 (csp no unsafe) + 5 (cookies secure) + 5 (referrer private) + 5 (hsts preload) + 5 (xfo present) + 10 (corp same-origin) = 135",
 		},
 		{
 			name: "No security headers on HTTPS",
@@ -170,7 +171,7 @@ func TestApplyObservatoryScoring(t *testing.T) {
 				PresentHeaders: []HeaderInfo{
 					{
 						Name:   headerContentSecurityPolicy,
-						Value:  "script-src 'unsafe-eval'",
+						Value:  "default-src 'self'; script-src 'unsafe-eval'",
 						Issues: []string{"script-src contains 'unsafe-eval'"},
 					},
 				},
@@ -679,14 +680,14 @@ func scoreWithCrossOriginHeaders(t *testing.T, coop, coep string, base int) *Res
 }
 
 func TestCOOPBonusNeedsNinety(t *testing.T) {
-	// Base 100, plus the X-Frame-Options bonus (5), COOP (10) and COEP (10).
+	// Base 100, plus the CSP bonus (5), the X-Frame-Options bonus (5), COOP (10) and COEP (10).
 	got := scoreWithCrossOriginHeaders(t, "same-origin", "require-corp", 100)
 	without := scoreWithCrossOriginHeaders(t, "", "", 100)
 	if got.Score-without.Score != 20 {
 		t.Errorf("COOP+COEP bonus = %d, want 20", got.Score-without.Score)
 	}
-	if got.Score != 125 {
-		t.Errorf("score = %d, want 125", got.Score)
+	if got.Score != 130 {
+		t.Errorf("score = %d, want 130", got.Score)
 	}
 
 	// Below 90 the bonuses are not granted: only the missing-header penalties apply.
@@ -710,5 +711,72 @@ func TestCOOPInvalidPenalty(t *testing.T) {
 	without := scoreWithCrossOriginHeaders(t, "", "", 100)
 	if without.Score-got.Score != 10 {
 		t.Errorf("penalty = %d, want 10", without.Score-got.Score)
+	}
+}
+
+// TestCSPRules checks the Observatory rule IDs produced for CSP headers
+func TestCSPRules(t *testing.T) {
+	tests := []struct {
+		name       string
+		csp        string
+		reportOnly string
+		want       []string
+	}{
+		{"missing", "", "", []string{"csp-not-implemented"}},
+		{"report-only", "", "default-src 'self'", []string{"csp-not-implemented-but-reporting-enabled"}},
+		{"none with form-action", "default-src 'none'; form-action 'self'", "", []string{"csp-implemented-with-no-unsafe-default-src-none"}},
+		{"none without form-action", "default-src 'none'", "", []string{"csp-implemented-with-no-unsafe"}},
+		{"self", "default-src 'self'", "", []string{"csp-implemented-with-no-unsafe"}},
+		{"script unsafe-inline", "default-src 'self'; script-src 'self' 'unsafe-inline'", "", []string{"csp-implemented-with-unsafe-inline"}},
+		{"script unsafe-inline with nonce", "default-src 'self'; script-src 'nonce-abc' 'unsafe-inline'", "", []string{"csp-implemented-with-no-unsafe"}},
+		{"style unsafe-inline only", "default-src 'self'; style-src 'self' 'unsafe-inline'", "", nil},
+		{"insecure active", "default-src 'self'; script-src http://cdn.example", "", []string{"csp-implemented-with-insecure-scheme"}},
+		{"insecure passive", "default-src 'self'; img-src http:", "", []string{"csp-implemented-with-insecure-scheme-in-passive-content-only"}},
+		{"https broad", "default-src 'self'; script-src https:", "", []string{"csp-implemented-with-unsafe-inline"}},
+		{"unsafe-eval", "default-src 'self'; script-src 'unsafe-eval'", "", []string{"csp-implemented-with-unsafe-eval"}},
+		{"unsafe-eval beside inline", "default-src 'self'; script-src 'unsafe-inline' 'unsafe-eval'", "", []string{"csp-implemented-with-unsafe-inline", "csp-implemented-with-unsafe-eval"}},
+		{"no script-src or object-src", "frame-ancestors 'self'", "", []string{"csp-implemented-with-unsafe-inline"}},
+		{"bad directive name", "default_src 'self'", "", []string{"csp-header-invalid"}},
+		{"non-ASCII value", "default-src 'self' é", "", []string{"csp-header-invalid"}},
+		{"control character", "default-src 'self'\x01", "", []string{"csp-header-invalid"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cspRules(tt.csp, tt.reportOnly); !slices.Equal(got, tt.want) {
+				t.Errorf("cspRules(%q, %q) = %v, want %v", tt.csp, tt.reportOnly, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestCSPScoring checks CSP bonuses, report-only and the HTTPS-only insecure scheme rule end to end
+func TestCSPScoring(t *testing.T) {
+	score := func(csp string, https bool, h http.Header) int {
+		r := &Result{Score: 100, AllHeaders: h}
+		if csp != "" {
+			r.PresentHeaders = []HeaderInfo{{Name: headerContentSecurityPolicy, Value: csp}}
+		}
+		applyObservatoryScoring(r, https, "")
+		return r.Score
+	}
+	if got := score("default-src 'none'; form-action 'self'; frame-ancestors 'none'", false, nil); got != 110 {
+		t.Errorf("default-src none: score %d, want 110 (100 + 10 csp + 5 xfo via csp - 5 xcto)", got)
+	}
+	// Without XFO and XCTO both sites lose 25; HTTPS also loses 20 for HSTS, plus 20 for the insecure scheme.
+	if got := score("default-src 'self'; script-src http://x", false, nil); got != 75 {
+		t.Errorf("insecure scheme on HTTP site: score %d, want 75 (no insecure scheme penalty)", got)
+	}
+	if got := score("default-src 'self'; script-src http://x", true, nil); got != 35 {
+		t.Errorf("insecure scheme on HTTPS site: score %d, want 35", got)
+	}
+	reporting := http.Header{"Content-Security-Policy-Report-Only": {"default-src 'self'"}}
+	r := &Result{Score: 100, AllHeaders: reporting}
+	applyObservatoryScoring(r, false, "")
+	found := false
+	for _, sr := range r.ScoreRules {
+		found = found || sr.ID == "csp-not-implemented-but-reporting-enabled"
+	}
+	if !found {
+		t.Errorf("report-only header: rule not applied: %+v", r.ScoreRules)
 	}
 }

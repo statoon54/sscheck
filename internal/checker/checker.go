@@ -468,7 +468,7 @@ func analyzeCSP(csp string) []string {
 		switch directive {
 		case "default-src":
 			hasDefaultSrc = true
-		case "script-src":
+		case cspScriptSrc:
 			hasScriptSrc = true
 		case "object-src":
 			hasObjectSrc = true
@@ -486,7 +486,7 @@ func analyzeCSP(csp string) []string {
 	}
 
 	// Check script-src for unsafe values
-	scriptSrc := directives["script-src"]
+	scriptSrc := directives[cspScriptSrc]
 	if scriptSrc == "" {
 		scriptSrc = directives["default-src"]
 	}
@@ -541,6 +541,20 @@ func analyzeCSP(csp string) []string {
 					)
 					break
 				}
+			}
+		}
+	}
+
+	// Check for insecure (http:/ftp:) sources, which Observatory penalizes on HTTPS sites
+	if parsed, ok := parseCSPPolicies(csp); !ok {
+		issues = append(issues, "invalid CSP syntax (unexpected characters in a directive name or value)")
+	} else {
+		for _, name := range slices.Sorted(maps.Keys(parsed)) {
+			if slices.ContainsFunc(parsed[name], func(s string) bool {
+				s = strings.ToLower(s)
+				return strings.HasPrefix(s, "http:") || strings.HasPrefix(s, "ftp:")
+			}) {
+				issues = append(issues, fmt.Sprintf("%s allows an insecure http:/ftp: source", name))
 			}
 		}
 	}
