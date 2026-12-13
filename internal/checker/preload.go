@@ -25,6 +25,9 @@ type preloadEntry struct {
 	once   sync.Once
 	listed bool
 	err    error
+	// cut is set when the context of the caller that made the lookup ended
+	// it: the answer is that caller's only.
+	cut bool
 }
 
 // preloadCache holds the answers of the preload API for one Checker.
@@ -63,18 +66,27 @@ func (p *preloadCache) entry(host string) *preloadEntry {
 // parent in preloadedDomain), so the host is the only domain to ask about.
 // Answers, failures included, are cached per Checker, except a lookup cut by
 // ctx (cancelled or past its deadline), which is a failure for this caller
-// only and is asked again next time. An IP address is never sent to the API.
+// only and is asked again next time: a caller that was waiting for it asks
+// again at once, with its own context. An IP address is never sent to the API.
 func (c *Checker) preloaded(ctx context.Context, host string) (bool, error) {
 	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
 	if host == "" || net.ParseIP(host) != nil {
 		return false, nil
 	}
-	e := c.preload.entry(host)
-	e.once.Do(func() { e.listed, e.err = c.queryPreload(ctx, host) })
-	if e.err != nil && ctx.Err() != nil {
+	for {
+		e := c.preload.entry(host)
+		e.once.Do(func() {
+			e.listed, e.err = c.queryPreload(ctx, host)
+			e.cut = e.err != nil && ctx.Err() != nil
+		})
+		if !e.cut {
+			return e.listed, e.err
+		}
 		c.preload.forget(host, e)
+		if ctx.Err() != nil {
+			return e.listed, e.err
+		}
 	}
-	return e.listed, e.err
 }
 
 // queryPreload asks the API about one domain, with a client that carries

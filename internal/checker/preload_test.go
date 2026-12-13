@@ -495,3 +495,44 @@ func TestPreloadLookupDoesNotCutThePage(t *testing.T) {
 		}
 	}
 }
+
+// A caller waiting on a lookup that another caller's context cut asks again
+// with its own context instead of taking the other caller's error.
+func TestPreloadedWaiterRetriesACutLookup(t *testing.T) {
+	var hits atomic.Int32
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			<-r.Context().Done() // the first lookup hangs until its caller gives up
+			return
+		}
+		io.WriteString(w, `{"status":"preloaded"}`) //nolint:errcheck // test answer
+	}))
+	defer api.Close()
+	c := New(&Options{Timeout: 5, HSTSPreloadCheck: true})
+	c.preloadAPI = api.URL
+
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() {
+		_, err := c.preloaded(ctx, "github.com")
+		first <- err
+	}()
+	for hits.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	second := make(chan error, 1)
+	var listed bool
+	go func() {
+		var err error
+		listed, err = c.preloaded(context.Background(), "github.com")
+		second <- err
+	}()
+	time.Sleep(100 * time.Millisecond) // the second caller now waits on the first lookup
+	cancel()
+	if err := <-first; err == nil {
+		t.Error("the cut lookup returned no error")
+	}
+	if err := <-second; err != nil || !listed {
+		t.Errorf("waiting caller got %v, %v; want the answer of its own lookup", listed, err)
+	}
+}
