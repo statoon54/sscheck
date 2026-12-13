@@ -45,7 +45,7 @@ func TestScoreToGrade(t *testing.T) {
 	}
 }
 
-// TestApplyScorePenalty tests the score penalty application
+// TestApplyScorePenalty tests each rule's effect on the score, keyed by Observatory ID
 func TestApplyScorePenalty(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -53,37 +53,38 @@ func TestApplyScorePenalty(t *testing.T) {
 		rule          string
 		expectedScore int
 	}{
-		{"CSP missing", 100, "csp-missing", 75},
-		{"CSP unsafe-inline", 100, "csp-unsafe-inline", 80},
-		{"CSP unsafe-eval", 100, "csp-unsafe-eval", 90},
-		{"Cookies secure all (bonus)", 100, "cookies-secure-all", 105},
-		{"Cookies session no secure", 100, "cookies-session-no-secure", 60},
-		{"Cookies session no httponly", 100, "cookies-session-no-httponly", 70},
-		{"Cookies no secure", 100, "cookies-no-secure", 80},
-		{"Cookies no secure with HSTS", 100, "cookies-no-secure-hsts", 95},
-		{"CORS wildcard critical", 100, "cors-wildcard-critical", 50},
-		{"Referrer private (bonus)", 100, "referrer-private", 105},
-		{"Referrer unsafe", 100, "referrer-unsafe", 95},
-		{"HSTS missing", 100, "hsts-missing", 80},
-		{"HSTS short", 100, "hsts-short", 90},
-		{"HSTS preload (bonus)", 100, "hsts-preload", 105},
-		{"XCTO missing", 100, "xcto-missing", 95},
-		{"XCTO invalid", 100, "xcto-invalid", 95},
-		{"XFO present (bonus)", 100, "xfo-present", 105},
-		{"XFO missing", 100, "xfo-missing", 80},
-		{"XFO invalid", 100, "xfo-invalid", 80},
-		{"CORP same-origin (bonus)", 100, "corp-same-origin", 110},
-		{"CORP invalid", 100, "corp-invalid", 95},
-		{"Unknown rule", 100, "unknown-rule", 100}, // Should not change
+		{"CSP missing", 100, "csp-not-implemented", 75},
+		{"CSP unsafe-inline", 100, "csp-implemented-with-unsafe-inline", 80},
+		{"CSP unsafe-eval", 100, "csp-implemented-with-unsafe-eval", 90},
+		{"Cookies secure all (bonus)", 100, "cookies-secure-with-httponly-sessions-and-samesite", 105},
+		{"Cookies session no secure", 100, "cookies-session-without-secure-flag", 60},
+		{"Cookies session no httponly", 100, "cookies-session-without-httponly-flag", 70},
+		{"Cookies no secure", 100, "cookies-without-secure-flag", 80},
+		{"Cookies no secure with HSTS", 100, "cookies-without-secure-flag-but-protected-by-hsts", 95},
+		{"CORS wildcard critical", 100, "cross-origin-resource-sharing-implemented-with-universal-access", 50},
+		{"Referrer private (bonus)", 100, "referrer-policy-private", 105},
+		{"Referrer unsafe", 100, "referrer-policy-unsafe", 95},
+		{"HSTS missing", 100, "hsts-not-implemented", 80},
+		{"HSTS short", 100, "hsts-implemented-max-age-less-than-six-months", 90},
+		{"HSTS preload (bonus)", 100, "hsts-preloaded", 105},
+		{"XCTO missing", 100, "x-content-type-options-not-implemented", 95},
+		{"XCTO invalid", 100, "x-content-type-options-header-invalid", 95},
+		{"XFO present (bonus)", 100, "x-frame-options-sameorigin-or-deny", 105},
+		{"XFO missing", 100, "x-frame-options-not-implemented", 80},
+		{"XFO invalid", 100, "x-frame-options-header-invalid", 80},
+		{"CORP same-origin (bonus)", 100, "corp-implemented-with-same-origin", 110},
+		{"CORP invalid", 100, "corp-header-invalid", 95},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			score := tt.initialScore
-			applyScorePenalty(&score, tt.rule)
-			if score != tt.expectedScore {
-				t.Errorf("applyScorePenalty(%d, %q) = %d, want %d",
-					tt.initialScore, tt.rule, score, tt.expectedScore)
+			res := &Result{Score: tt.initialScore}
+			s := &scorer{result: res}
+			s.add(tt.rule)
+			s.finish()
+			if res.Score != tt.expectedScore {
+				t.Errorf("add(%q) from %d = %d, want %d",
+					tt.rule, tt.initialScore, res.Score, tt.expectedScore)
 			}
 		})
 	}

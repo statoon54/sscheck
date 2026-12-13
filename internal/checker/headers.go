@@ -72,6 +72,7 @@ type RedirectionInfo struct {
 
 // ScoreRule represents a scoring rule that was applied
 type ScoreRule struct {
+	ID          string `json:"id"` // Observatory expectation ID
 	Description string `json:"description"`
 	Modifier    int    `json:"modifier"` // positive for bonus, negative for penalty
 	Applied     bool   `json:"applied"`  // whether it was actually applied (for bonuses that require score >= 90)

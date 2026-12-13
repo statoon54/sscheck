@@ -14,161 +14,15 @@ var (
 	integrityRegex = regexp.MustCompile("(?i)\\sintegrity=[\"'][^\"']+[\"']")
 )
 
-// ObservatoryScoring defines the scoring rules for each header/configuration
-type ObservatoryScoring struct {
-	CSPMissing               int // -25
-	CSPUnsafeInline          int // -20
-	CSPUnsafeEval            int // -10
-	CookiesSecureAll         int // +5 (bonus)
-	CookiesSessionNoSecure   int // -40
-	CookiesSessionNoHttpOnly int // -30
-	CookiesNoSecure          int // -20
-	CookiesNoSecureWithHSTS  int // -5
-	CORSWildcardCritical     int // -50
-	ReferrerPrivate          int // +5 (bonus)
-	ReferrerUnsafe           int // -5
-	HSTSMissingHTTPS         int // -20
-	HSTSShortMaxAge          int // -10
-	HSTSPreload              int // +5 (bonus)
-	SRIMissing               int // -5
-	SRIPresent               int // +5 (bonus)
-	XCTOMissing              int // -5
-	XCTOInvalid              int // -5
-	XFOPresent               int // +5 (bonus)
-	XFOMissing               int // -20
-	XFOInvalid               int // -20
-	CORPSameOrigin           int // +10 (bonus)
-	CORPInvalid              int // -5
-}
-
-var observatoryRules = ObservatoryScoring{
-	CSPMissing:               -25,
-	CSPUnsafeInline:          -20,
-	CSPUnsafeEval:            -10,
-	CookiesSecureAll:         5,
-	CookiesSessionNoSecure:   -40,
-	CookiesSessionNoHttpOnly: -30,
-	CookiesNoSecure:          -20,
-	CookiesNoSecureWithHSTS:  -5,
-	CORSWildcardCritical:     -50,
-	ReferrerPrivate:          5,
-	ReferrerUnsafe:           -5,
-	HSTSMissingHTTPS:         -20,
-	HSTSShortMaxAge:          -10,
-	HSTSPreload:              5,
-	SRIMissing:               -5,
-	SRIPresent:               5,
-	XCTOMissing:              -5,
-	XCTOInvalid:              -5,
-	XFOPresent:               5,
-	XFOMissing:               -20,
-	XFOInvalid:               -20,
-	CORPSameOrigin:           10,
-	CORPInvalid:              -5,
-}
-
-// createScoreRule creates a ScoreRule with description and modifier
-func createScoreRule(rule string, applied bool) ScoreRule {
-	var description string
-	var modifier int
-
-	switch rule {
-	case "csp-missing":
-		description = "CSP missing"
-		modifier = observatoryRules.CSPMissing
-	case "csp-unsafe-inline":
-		description = "CSP implemented unsafely"
-		modifier = observatoryRules.CSPUnsafeInline
-	case "csp-unsafe-eval":
-		description = "CSP unsafe-eval"
-		modifier = observatoryRules.CSPUnsafeEval
-	case "cookies-secure-all":
-		description = "Cookies secure (bonus)"
-		modifier = observatoryRules.CookiesSecureAll
-	case "cookies-session-no-secure":
-		description = "Session cookie without Secure flag"
-		modifier = observatoryRules.CookiesSessionNoSecure
-	case "cookies-session-no-httponly":
-		description = "Session cookie without HttpOnly"
-		modifier = observatoryRules.CookiesSessionNoHttpOnly
-	case "cookies-no-secure":
-		description = "Cookies without Secure flag"
-		modifier = observatoryRules.CookiesNoSecure
-	case "cookies-no-secure-hsts":
-		description = "Cookies without Secure (HSTS enabled)"
-		modifier = observatoryRules.CookiesNoSecureWithHSTS
-	case "cors-wildcard-critical":
-		description = "CORS wildcard with credentials"
-		modifier = observatoryRules.CORSWildcardCritical
-	case "referrer-private":
-		description = "Referrer-Policy private (bonus)"
-		modifier = observatoryRules.ReferrerPrivate
-	case "referrer-unsafe":
-		description = "Referrer-Policy unsafe"
-		modifier = observatoryRules.ReferrerUnsafe
-	case "hsts-missing":
-		description = "HSTS missing"
-		modifier = observatoryRules.HSTSMissingHTTPS
-	case "hsts-short":
-		description = "HSTS max-age too short"
-		modifier = observatoryRules.HSTSShortMaxAge
-	case "hsts-preload":
-		description = "HSTS preload (bonus)"
-		modifier = observatoryRules.HSTSPreload
-	case "sri-missing":
-		description = "SRI missing on external scripts"
-		modifier = observatoryRules.SRIMissing
-	case "sri-present":
-		description = "SRI present (bonus)"
-		modifier = observatoryRules.SRIPresent
-	case "xcto-missing":
-		description = "X-Content-Type-Options missing"
-		modifier = observatoryRules.XCTOMissing
-	case "xcto-invalid":
-		description = "X-Content-Type-Options invalid"
-		modifier = observatoryRules.XCTOInvalid
-	case "xfo-present":
-		description = "X-Frame-Options present (bonus)"
-		modifier = observatoryRules.XFOPresent
-	case "xfo-missing":
-		description = "X-Frame-Options missing"
-		modifier = observatoryRules.XFOMissing
-	case "xfo-invalid":
-		description = "X-Frame-Options invalid"
-		modifier = observatoryRules.XFOInvalid
-	case "corp-same-origin":
-		description = "CORP same-origin (bonus)"
-		modifier = observatoryRules.CORPSameOrigin
-	case "corp-invalid":
-		description = "CORP invalid"
-		modifier = observatoryRules.CORPInvalid
-	}
-
-	return ScoreRule{
-		Description: description,
-		Modifier:    modifier,
-		Applied:     applied,
-	}
-}
-
-// applyScorePenalty applies a scoring penalty/bonus based on the rule name
-func applyScorePenalty(score *int, rule string) {
-	r := createScoreRule(rule, true)
-	*score += r.Modifier
-}
-
 // applyObservatoryScoring applies Mozilla Observatory scoring based on already collected data
 func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
-	// Track bonuses separately - only apply if final score >= 90
-	var bonuses []string
 	result.ScoreRules = []ScoreRule{} // Initialize
+	sc := &scorer{result: result}
 
 	// CSP scoring - check if present and for issues
 	cspHeader := getHeaderByName(result.PresentHeaders, headerContentSecurityPolicy)
 	if cspHeader == nil {
-		rule := createScoreRule("csp-missing", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("csp-not-implemented")
 	} else {
 		// CSP is present, check for unsafe directives in issues
 		// Mozilla Observatory applies -20 for:
@@ -189,18 +43,14 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 					(strings.Contains(issueLower, "overly broad") && (strings.Contains(issueLower, "script-src") || strings.Contains(issueLower, "object-src"))) ||
 					strings.Contains(issueLower, "missing script-src") ||
 					strings.Contains(issueLower, "missing object-src") {
-					rule := createScoreRule("csp-unsafe-inline", true)
-					result.ScoreRules = append(result.ScoreRules, rule)
-					result.Score += rule.Modifier
+					sc.add("csp-implemented-with-unsafe-inline")
 					hasUnsafeImplementation = true
 				}
 			}
 
 			// Check for unsafe-eval (-10)
 			if !hasUnsafeEval && strings.Contains(issueLower, "unsafe-eval") {
-				rule := createScoreRule("csp-unsafe-eval", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("csp-implemented-with-unsafe-eval")
 				hasUnsafeEval = true
 			}
 		}
@@ -232,27 +82,17 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 
 		// Apply cookie scoring rules
 		if hasSecureCookies && hasHttpOnlySessions && hasSameSite {
-			rule := createScoreRule("cookies-secure-all", true)
-			result.ScoreRules = append(result.ScoreRules, rule)
-			result.Score += rule.Modifier
+			sc.add("cookies-secure-with-httponly-sessions-and-samesite")
 		} else if hasSessionWithoutSecure {
-			rule := createScoreRule("cookies-session-no-secure", true)
-			result.ScoreRules = append(result.ScoreRules, rule)
-			result.Score += rule.Modifier
+			sc.add("cookies-session-without-secure-flag")
 		} else if hasSessionWithoutHttpOnly {
-			rule := createScoreRule("cookies-session-no-httponly", true)
-			result.ScoreRules = append(result.ScoreRules, rule)
-			result.Score += rule.Modifier
+			sc.add("cookies-session-without-httponly-flag")
 		} else if !hasSecureCookies {
 			hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
 			if hstsHeader != nil {
-				rule := createScoreRule("cookies-no-secure-hsts", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("cookies-without-secure-flag-but-protected-by-hsts")
 			} else {
-				rule := createScoreRule("cookies-no-secure", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("cookies-without-secure-flag")
 			}
 		}
 	}
@@ -261,9 +101,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	if result.CORS != nil {
 		for _, issue := range result.CORS.Issues {
 			if strings.Contains(issue, "CRITICAL") {
-				rule := createScoreRule("cors-wildcard-critical", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("cross-origin-resource-sharing-implemented-with-universal-access")
 				break
 			}
 		}
@@ -287,16 +125,14 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 			// Check for unsafe values first (penalty)
 			hasUnsafe := false
 			if slices.Contains(ReferrerPolicyUnsafe, lastPolicy) {
-				rule := createScoreRule("referrer-unsafe", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("referrer-policy-unsafe")
 				hasUnsafe = true
 			}
 
 			// Check for private values (bonus - applied only if score >= 90 and no unsafe values)
 			if !hasUnsafe {
 				if slices.Contains(ReferrerPolicyPrivate, lastPolicy) {
-					bonuses = append(bonuses, "referrer-private")
+					sc.add("referrer-policy-private")
 				}
 			}
 		}
@@ -306,36 +142,28 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	// HSTS scoring
 	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
 	if isHTTPS && hstsHeader == nil {
-		rule := createScoreRule("hsts-missing", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("hsts-not-implemented")
 	} else if hstsHeader != nil {
 		// Check max-age duration
 		for _, issue := range hstsHeader.Issues {
 			if strings.Contains(issue, "less than 6 months") {
-				rule := createScoreRule("hsts-short", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("hsts-implemented-max-age-less-than-six-months")
 				break
 			}
 		}
 		// Check for preload bonus (applied only if score >= 90)
 		value := strings.ToLower(hstsHeader.Value)
 		if strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains") {
-			bonuses = append(bonuses, "hsts-preload")
+			sc.add("hsts-preloaded")
 		}
 	}
 
 	// X-Content-Type-Options scoring
 	xctoHeader := getHeaderByName(result.PresentHeaders, "X-Content-Type-Options")
 	if xctoHeader == nil {
-		rule := createScoreRule("xcto-missing", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("x-content-type-options-not-implemented")
 	} else if len(xctoHeader.Issues) > 0 {
-		rule := createScoreRule("xcto-invalid", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("x-content-type-options-header-invalid")
 	}
 
 	// X-Frame-Options scoring
@@ -345,17 +173,17 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 
 	if xfoHeader != nil || cspFrameAncestors {
 		// Bonus for XFO implementation (applied only if score >= 90)
-		bonuses = append(bonuses, "xfo-present")
+		if xfoHeader != nil {
+			sc.add("x-frame-options-sameorigin-or-deny")
+		} else {
+			sc.add("x-frame-options-implemented-via-csp")
+		}
 	} else {
-		rule := createScoreRule("xfo-missing", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("x-frame-options-not-implemented")
 	}
 
 	if xfoHeader != nil && len(xfoHeader.Issues) > 0 {
-		rule := createScoreRule("xfo-invalid", true)
-		result.ScoreRules = append(result.ScoreRules, rule)
-		result.Score += rule.Modifier
+		sc.add("x-frame-options-header-invalid")
 	}
 
 	// Subresource Integrity (SRI) scoring
@@ -366,12 +194,10 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 		if externalScripts > 0 {
 			if scriptsWithSRI == externalScripts {
 				// All external scripts have SRI (bonus - applied only if score >= 90)
-				bonuses = append(bonuses, "sri-present")
+				sc.add("sri-implemented-and-external-scripts-loaded-securely")
 			} else {
 				// Some external scripts without SRI
-				rule := createScoreRule("sri-missing", true)
-				result.ScoreRules = append(result.ScoreRules, rule)
-				result.Score += rule.Modifier
+				sc.add("sri-not-implemented-but-external-scripts-loaded-securely")
 			}
 		}
 	}
@@ -381,35 +207,16 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	corpHeader := getHeaderByName(result.PresentHeaders, headerCrossOriginResourcePolicy)
 	if corpHeader != nil {
 		value := strings.ToLower(corpHeader.Value)
-		if value == valueSameOrigin || value == "same-site" {
-			// Bonus for CORP implementation (applied only if score >= 90)
-			bonuses = append(bonuses, "corp-same-origin")
+		if value == valueSameOrigin {
+			sc.add("corp-implemented-with-same-origin")
+		} else if value == "same-site" {
+			sc.add("corp-implemented-with-same-site")
 		} else if len(corpHeader.Issues) > 0 {
-			rule := createScoreRule("corp-invalid", true)
-			result.ScoreRules = append(result.ScoreRules, rule)
-			result.Score += rule.Modifier
+			sc.add("corp-header-invalid")
 		}
 	}
 
-	// Ensure score doesn't go below 0
-	if result.Score < 0 {
-		result.Score = 0
-	}
-
-	// Apply bonuses only if score >= 90 (Mozilla Observatory rule)
-	if result.Score >= 90 {
-		for _, bonus := range bonuses {
-			rule := createScoreRule(bonus, true)
-			result.ScoreRules = append(result.ScoreRules, rule)
-			result.Score += rule.Modifier
-		}
-	} else {
-		// Track bonuses that weren't applied
-		for _, bonus := range bonuses {
-			rule := createScoreRule(bonus, false)
-			result.ScoreRules = append(result.ScoreRules, rule)
-		}
-	}
+	sc.finish()
 }
 
 // scoreToGrade converts a score to Mozilla Observatory grade
