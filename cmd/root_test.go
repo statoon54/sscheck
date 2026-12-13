@@ -323,6 +323,13 @@ func TestResolveConfigHSTSPreloadCheck(t *testing.T) {
 	if !cfg.Options().HSTSPreloadCheck {
 		t.Error("the option does not reach the checker")
 	}
+	cfg, err = resolveWith(t, "hsts_preload_check: true\n", "--hsts-preload-check=false")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.HSTSPreloadCheck {
+		t.Error("--hsts-preload-check=false did not override the config file")
+	}
 }
 
 func TestResolveConfigFlagsNotValidated(t *testing.T) {

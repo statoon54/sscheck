@@ -177,7 +177,13 @@ func TestWriteXLSXCertificateError(t *testing.T) {
 	rs := sample()
 	rs[0].CertificateError = "x509: certificate has expired"
 	f := open(t, rs)
-	if v := cell(t, f, SheetResults, "I2"); v != "x509: certificate has expired" {
+	if v := cell(t, f, SheetResults, "I2"); v != "Certificate: x509: certificate has expired" {
 		t.Errorf("certificate error cell = %q", v)
+	}
+	// The redirection check's certificate keeps its "redirect: " marker, as in JSON and the CLI.
+	rs[0].CertificateError = "redirect: x509: certificate has expired"
+	f = open(t, rs)
+	if v := cell(t, f, SheetResults, "I2"); v != "Certificate: redirect: x509: certificate has expired" {
+		t.Errorf("redirect certificate error cell = %q", v)
 	}
 }

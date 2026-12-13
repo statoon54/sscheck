@@ -642,6 +642,10 @@ func (m *Model) renderResults() string {
 		b.WriteString(headerStyle.Render(fmt.Sprintf("%s%s", prefix, result.Target)))
 		b.WriteString("\n")
 		fmt.Fprintf(&b, "   Effective URL: %s\n", infoStyle.Render(result.EffectiveURL))
+		if result.CertificateError != "" {
+			b.WriteString("   " + warningStyle.Render("[!] Certificate not trusted, scanned without verification: "+result.CertificateError))
+			b.WriteString("\n")
+		}
 		fmt.Fprintf(&b, "   Status: %s | ",
 			statusColor.Render(fmt.Sprintf("%d", result.StatusCode)))
 		b.WriteString(successStyle.Render(fmt.Sprintf("✓ %d", result.SafeCount)))
