@@ -61,8 +61,8 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 
 	// HSTS scoring: one result per site, as Observatory's strict-transport-security test
 	hstsID := hstsRule(hstsValue, hstsPresent, isHTTPS)
-	if result.certInvalid && isHTTPS {
-		// Upstream checks the certificate chain right after the HTTPS presence.
+	if result.certInvalid {
+		// Upstream tests responses.https, whatever the final URL is.
 		hstsID = ruleHSTSInvalidCert
 	}
 	sc.add(hstsID)

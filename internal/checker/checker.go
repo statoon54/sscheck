@@ -59,6 +59,10 @@ type Result struct {
 	Grade          string           `json:"grade"`
 	ScoreRules     []ScoreRule      `json:"score_rules,omitempty"`
 
+	// CertificateError is the verification error of a certificate that was
+	// not trusted; the scan went on without verification.
+	CertificateError string `json:"certificate_error,omitempty"`
+
 	// certInvalid is set when the HTTPS certificate was not trusted and the
 	// request was repeated without verification, as Observatory does.
 	certInvalid bool
@@ -226,6 +230,12 @@ func setBaseHeaders(req *http.Request) {
 	req.Header.Set("Accept-Language", "en-US,en;q=0.5")
 }
 
+// mayAuthenticate reports whether requests made with client may carry the
+// cookie and the custom headers: not the retry after an untrusted certificate.
+func (c *Checker) mayAuthenticate(client *http.Client) bool {
+	return client != c.insecure
+}
+
 // doRequest creates and executes an HTTP request with the specified method
 func (c *Checker) doRequest(client *http.Client, target, method string) (*http.Response, error) {
 	parsed, err := url.Parse(target)
@@ -251,14 +261,15 @@ func (c *Checker) doRequest(client *http.Client, target, method string) (*http.R
 
 	setBaseHeaders(req)
 
-	// Set cookie if provided
-	if c.opts.Cookie != "" {
-		req.Header.Set("Cookie", c.opts.Cookie)
-	}
-
-	// Set custom headers
-	for k, v := range c.opts.CustomHeaders {
-		req.Header.Set(k, v)
+	// Credentials never go to a peer whose certificate was not verified,
+	// unless the user turned the verification off for the whole scan.
+	if c.mayAuthenticate(client) {
+		if c.opts.Cookie != "" {
+			req.Header.Set("Cookie", c.opts.Cookie)
+		}
+		for k, v := range c.opts.CustomHeaders {
+			req.Header.Set(k, v)
+		}
 	}
 
 	resp, err := client.Do(req)
@@ -288,10 +299,11 @@ func (c *Checker) Check(target string) *Result {
 
 	// Make request with fallback to GET if HEAD fails
 	resp, err := c.doRequestWithFallback(c.client, target)
-	if err != nil && c.insecure != nil && isCertError(err) {
+	if origErr := err; err != nil && c.insecure != nil && isCertError(err) {
 		// Observatory goes on without verification and scores the certificate.
 		if resp, err = c.doRequestWithFallback(c.insecure, target); err == nil {
 			result.certInvalid = true
+			result.CertificateError = certErrorText(origErr)
 		}
 	}
 	if err != nil {
@@ -463,7 +475,11 @@ func (c *Checker) Check(target string) *Result {
 	// reachable on the default ports.
 	if c.opts.RedirectCheck && c.opts.Port == "" {
 		if parsed, err := url.Parse(target); err == nil && parsed.Port() == "" {
-			result.redirectRule = c.checkRedirection(parsed.Host)
+			var certMsg string
+			result.redirectRule, certMsg = c.checkRedirection(parsed.Host, parsed.EscapedPath())
+			if certMsg != "" && result.CertificateError == "" {
+				result.CertificateError = "redirect: " + certMsg
+			}
 		}
 	}
 

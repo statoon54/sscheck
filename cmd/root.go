@@ -547,6 +547,9 @@ func printResult(result *checker.Result, opts *checker.Options, noSummary bool) 
 
 	fmt.Printf("[*] Analyzing headers of %s\n", color.Blue.Sprint(result.Target))
 	fmt.Printf("[*] Effective URL: %s\n", color.Blue.Sprint(result.EffectiveURL))
+	if result.CertificateError != "" {
+		fmt.Println(color.Yellow.Sprintf("[!] Certificate not trusted, scanned without verification: %s", result.CertificateError))
+	}
 	fmt.Println()
 
 	// Present headers

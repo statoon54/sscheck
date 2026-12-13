@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -140,29 +142,27 @@ func TestRedirectionCheckIntegration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: tt.disableSSL, RedirectCheck: true})
 			routeTo(c, tt.http, secure)
-			if got := c.checkRedirection("example.com"); got != tt.want {
+			if got, _ := c.checkRedirection("example.com", "/"); got != tt.want {
 				t.Errorf("checkRedirection() = %q, want %q", got, tt.want)
 			}
 		})
 	}
 
 	t.Run("recorded in the score", func(t *testing.T) {
-		for _, tt := range []struct {
-			http    *httptest.Server
-			want    string
-			penalty bool
-		}{{plain, "redirection-missing", true}, {redirecting, "", false}} {
-			c := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true, RedirectCheck: true})
-			routeTo(c, tt.http, secure)
-			ids := scoreRuleIDs(c.Check("example.com"))
-			for id := range ids {
-				if strings.HasPrefix(id, "redirection-") && id != tt.want {
-					t.Errorf("unexpected %s", id)
-				}
-			}
-			if tt.penalty && !ids[tt.want] {
-				t.Errorf("%s missing", tt.want)
-			}
+		scan := func(httpSide *httptest.Server, check bool) *Result {
+			c := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true, RedirectCheck: check})
+			routeTo(c, httpSide, secure)
+			return c.Check("example.com")
+		}
+		base := scan(plain, false)
+		if len(scoreRuleIDs(base)) == 0 || base.Score >= 100 {
+			t.Fatalf("baseline should carry penalties: %+v", base.ScoreRules)
+		}
+		if r := scan(plain, true); !scoreRuleIDs(r)["redirection-missing"] || r.Score != base.Score-20 {
+			t.Errorf("200 over http: score %d (base %d), rules %+v", r.Score, base.Score, r.ScoreRules)
+		}
+		if r := scan(redirecting, true); r.Score != base.Score || len(r.ScoreRules) != len(base.ScoreRules) {
+			t.Errorf("redirect to https: score %d (base %d), rules %+v", r.Score, base.Score, r.ScoreRules)
 		}
 	})
 }
@@ -212,7 +212,7 @@ func TestRedirectionChainLimits(t *testing.T) {
 	}))
 	defer loop.Close()
 	c := New(&Options{Timeout: 5, Method: methodGet, RedirectCheck: true})
-	if got := c.checkRedirection(mustURL(t, loop.URL).Host); got != "redirection-not-to-https" {
+	if got, _ := c.checkRedirection(mustURL(t, loop.URL).Host, "/"); got != "redirection-not-to-https" {
 		t.Errorf("loop: got %q", got)
 	}
 	if n.Load() != 11 {
@@ -220,25 +220,149 @@ func TestRedirectionChainLimits(t *testing.T) {
 	}
 }
 
-func TestHSTSInvalidCert(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+// untrustedServer is a TLS server (certificate not trusted by the checker)
+// that records the headers of its requests.
+func untrustedServer(t *testing.T, handler func(w http.ResponseWriter, r *http.Request)) (*httptest.Server, *headerLog) {
+	t.Helper()
+	rec := &headerLog{}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec.add(r.Header.Clone())
+		if handler != nil {
+			handler(w, r)
+		}
 	}))
-	server.Config.ErrorLog = log.New(io.Discard, "", 0)
-	defer server.Close()
+	server.Config.ErrorLog = log.New(io.Discard, "", 0) // handshakes refused by the checker
+	t.Cleanup(server.Close)
+	return server, rec
+}
+
+type headerLog struct {
+	mu   sync.Mutex
+	seen []http.Header
+}
+
+func (l *headerLog) add(h http.Header) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.seen = append(l.seen, h)
+}
+
+func (l *headerLog) all() []http.Header {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.seen)
+}
+
+func TestHSTSInvalidCert(t *testing.T) {
+	server, _ := untrustedServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload")
+		w.Header().Set("Set-Cookie", "session=abc")
+	})
 
 	// Verification on: the untrusted certificate is scored, not an error.
-	r := New(&Options{Timeout: 5, Method: methodGet}).Check(server.URL)
+	r := New(&Options{Timeout: 5, Method: methodGet, ShowCookies: true}).Check(server.URL)
 	if r.Error != "" {
 		t.Fatalf("Error = %q", r.Error)
 	}
-	if !scoreRuleIDs(r)["hsts-invalid-cert"] || scoreRuleIDs(r)["hsts-implemented-max-age-at-least-six-months"] {
+	ids := scoreRuleIDs(r)
+	if !ids["hsts-invalid-cert"] || ids["hsts-implemented-max-age-at-least-six-months"] || ids["hsts-preloaded"] {
 		t.Errorf("rules = %+v", r.ScoreRules)
 	}
+	if !strings.Contains(r.CertificateError, "x509") {
+		t.Errorf("CertificateError = %q, want the x509 error", r.CertificateError)
+	}
+	// The cookie is not "protected by HSTS" when the certificate is not trusted.
+	if !ids["cookies-without-secure-flag-but-protected-by-hsts"] && !ids["cookies-without-secure-flag"] && !ids["cookies-session-without-secure-flag"] {
+		t.Errorf("no cookie rule in %+v", r.ScoreRules)
+	}
+	if ids["cookies-without-secure-flag-but-protected-by-hsts"] || ids["cookies-session-without-secure-flag-but-protected-by-hsts"] {
+		t.Errorf("cookie protected by HSTS despite the certificate: %+v", r.ScoreRules)
+	}
+
 	// The user chose to ignore certificates: the certificate is not judged.
 	r = New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true}).Check(server.URL)
-	if scoreRuleIDs(r)["hsts-invalid-cert"] {
-		t.Errorf("hsts-invalid-cert with DisableSSL: %+v", r.ScoreRules)
+	ids = scoreRuleIDs(r)
+	if ids["hsts-invalid-cert"] || r.CertificateError != "" || !ids["hsts-preloaded"] && !ids["hsts-implemented-max-age-at-least-six-months"] {
+		t.Errorf("DisableSSL: %+v / %q", r.ScoreRules, r.CertificateError)
+	}
+}
+
+func TestHSTSInvalidCertWhenHTTPSRedirectsToHTTP(t *testing.T) {
+	server, _ := untrustedServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://example.com/", http.StatusFound)
+	})
+	c := New(&Options{Timeout: 5, Method: methodGet, FollowRedirects: false})
+	r := c.Check(server.URL)
+	if !scoreRuleIDs(r)["hsts-invalid-cert"] {
+		t.Errorf("rules = %+v", r.ScoreRules)
+	}
+}
+
+func TestNoCredentialsOverUnverifiedTLS(t *testing.T) {
+	server, rec := untrustedServer(t, nil)
+	opts := Options{
+		Timeout: 5, Method: methodGet, Cookie: "session=secret",
+		CustomHeaders: map[string]string{"Authorization": "Bearer secret"},
+	}
+	r := New(&opts).Check(server.URL)
+	if r.CertificateError == "" {
+		t.Fatal("expected a certificate error")
+	}
+	seen := rec.all()
+	if len(seen) == 0 {
+		t.Fatal("the unverified request never arrived")
+	}
+	for _, h := range seen {
+		if h.Get("Cookie") != "" || h.Get("Authorization") != "" {
+			t.Errorf("credentials sent over unverified TLS: %v", h)
+		}
+	}
+
+	// When the user disables verification for the scan, credentials go as before.
+	opts.DisableSSL = true
+	New(&opts).Check(server.URL)
+	last := rec.all()[len(seen):]
+	if len(last) == 0 || last[0].Get("Cookie") != "session=secret" || last[0].Get("Authorization") != "Bearer secret" {
+		t.Errorf("DisableSSL requests = %v", last)
+	}
+}
+
+func TestRedirectionNoCredentialsOverUnverifiedTLS(t *testing.T) {
+	secure, rec := untrustedServer(t, nil)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://example.com/", http.StatusMovedPermanently)
+	}))
+	defer redirecting.Close()
+	c := New(&Options{
+		Timeout: 5, Method: methodGet, Cookie: "session=secret",
+		CustomHeaders: map[string]string{"Authorization": "Bearer secret"},
+	})
+	routeTo(c, redirecting, secure)
+	rule, msg := c.checkRedirection("example.com", "/")
+	if rule != "redirection-invalid-cert" || !strings.Contains(msg, "x509") {
+		t.Fatalf("rule = %q, msg = %q", rule, msg)
+	}
+	seen := rec.all()
+	if len(seen) == 0 {
+		t.Fatal("the unverified request never arrived")
+	}
+	for _, h := range seen {
+		if h.Get("Cookie") != "" || h.Get("Authorization") != "" {
+			t.Errorf("credentials sent over unverified TLS: %v", h)
+		}
+	}
+}
+
+func TestRedirectionKeepsThePath(t *testing.T) {
+	var got atomic.Value
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.Store(r.URL.Path)
+	}))
+	defer server.Close()
+	c := New(&Options{Timeout: 5, Method: methodGet})
+	rule, _ := c.checkRedirection(mustURL(t, server.URL).Host, "/some/page")
+	if got.Load() != "/some/page" || rule != "redirection-missing" {
+		t.Errorf("path = %v, rule = %q", got.Load(), rule)
 	}
 }
 
@@ -252,7 +376,7 @@ func TestRedirectionHonoursTimeout(t *testing.T) {
 
 	c := New(&Options{Timeout: 1, Method: methodGet, RedirectCheck: true})
 	start := time.Now()
-	got := c.checkRedirection(mustURL(t, slow.URL).Host)
+	got, _ := c.checkRedirection(mustURL(t, slow.URL).Host, "/")
 	if got != "redirection-not-needed-no-http" {
 		t.Errorf("checkRedirection() = %q", got)
 	}

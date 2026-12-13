@@ -140,3 +140,27 @@ func TestDetailScrollsAndFits(t *testing.T) {
 	}
 	walk(panel)
 }
+
+func TestDetailShowsCertificateWarning(t *testing.T) {
+	r := githubLike()
+	app := startScanApp(t, tempConfig(t), reporting([]*checker.Result{r}))
+	runScan(app, "github.com")
+	app.WaitFor("id:row-0", 5*time.Second)
+	app.Press("id:row-0")
+	app.Settle()
+	if app.Exists("id:detail-cert-warning") {
+		t.Fatal("warning shown for a trusted certificate")
+	}
+
+	r2 := githubLike()
+	r2.CertificateError = "tls: failed to verify certificate: x509: certificate has expired"
+	app = startScanApp(t, tempConfig(t), reporting([]*checker.Result{r2}))
+	runScan(app, "github.com")
+	app.WaitFor("id:row-0", 5*time.Second)
+	app.Press("id:row-0")
+	app.Settle()
+	got := textsOf(app.Find("id:detail-cert-warning"))
+	if !strings.Contains(got, "Certificate not trusted") || !strings.Contains(got, "x509: certificate has expired") {
+		t.Errorf("warning = %q", got)
+	}
+}

@@ -502,6 +502,16 @@ func detailOf(cx *core.Scope, s *State, r *checker.Result) core.Node {
 		}},
 	}
 
+	if r.CertificateError != "" {
+		head = append(head, core.View{TestID: "detail-cert-warning", Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Top: 2}},
+				Children: []core.Node{ui.Icon(lucide.TriangleAlert, 14, rows.tone("warn"))}},
+			core.Text{Content: locales.ResCertWarning(cx, r.CertificateError), Selectable: core.SelectableOn,
+				Style:     core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+				StyleFunc: func() core.Style { return ui.TypeCaption.Merge(core.Style{Color: themeColor(cx, "warn")}) }},
+		}})
+	}
+
 	var sections []core.Node
 	add := func(id, title string, lines []core.Node) {
 		sections = append(sections, rows.section(id, title, lines, len(sections) == 0))

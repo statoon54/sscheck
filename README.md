@@ -243,7 +243,7 @@ workers: 10            # concurrent workers, 1-100
 timeout: 10            # request timeout in seconds, 1-300
 method: GET            # GET, HEAD, POST, PUT or DELETE
 follow_redirects: true
-redirect_check: true   # HTTP to HTTPS redirection check (one more request per host)
+redirect_check: true   # HTTP to HTTPS redirection check (one more request per host; a scan can take up to about twice the timeout)
 disable_ssl: false     # skip TLS certificate validation
 port: ""               # custom port, empty or 1-65535
 proxy: ""              # http://, https:// or socks5:// URL
@@ -264,6 +264,8 @@ Every key is optional: a missing key keeps its default, and unknown keys are ign
 **Precedence:** command-line flags > config file > defaults. Only flags you pass explicitly override the file; headers given with `-H` are added to the `headers` of the file (the flag wins for the same name). An unreadable or invalid file stops the CLI with an error and exit code 1, there is no silent fallback. Only the file is validated, flag values keep their historical behavior. Options that only make sense on the command line (`--json`, `-i`, `--hfile`, `--xlsx`) are not part of the file.
 
 **The file may contain secrets.** The `cookie` and the `headers` (for example `Authorization`) often hold tokens. sscheck writes the file atomically with permissions `0600` and creates its directory with `0700`; keep it that way, do not commit it and do not share it.
+
+**Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. With `--disable-ssl`, certificates are not judged at all and credentials are sent as before.
 
 ## Excel export
 

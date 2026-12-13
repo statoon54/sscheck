@@ -172,3 +172,12 @@ func TestWriteXLSXSummaryMethodUpperCase(t *testing.T) {
 		t.Errorf("summary method not upper-cased: %v", all)
 	}
 }
+
+func TestWriteXLSXCertificateError(t *testing.T) {
+	rs := sample()
+	rs[0].CertificateError = "x509: certificate has expired"
+	f := open(t, rs)
+	if v := cell(t, f, SheetResults, "I2"); v != "x509: certificate has expired" {
+		t.Errorf("certificate error cell = %q", v)
+	}
+}

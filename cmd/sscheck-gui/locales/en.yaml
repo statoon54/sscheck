@@ -186,6 +186,9 @@ resDetailLabel:
 resTableLabel:
   message: "Scan results"
   description: "Names the results table for assistive technology."
+resCertWarning:
+  message: "Certificate not trusted, scanned without verification: {error}"
+  description: "Warning in a site's detail: its HTTPS certificate was not trusted; the error is the verification failure."
 resStatus:
   message: "· {status}"
   description: "After the site's link in its detail: the HTTP status of the answer."

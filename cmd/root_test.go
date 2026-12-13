@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -494,5 +495,41 @@ func TestConfigFileHEADKept(t *testing.T) {
 	}
 	if cfg.Method != "HEAD" {
 		t.Errorf("Method = %s, want HEAD", cfg.Method)
+	}
+}
+
+// printed returns what printResult writes to the standard output.
+func printed(t *testing.T, r *checker.Result, noSummary bool) string {
+	t.Helper()
+	old := os.Stdout
+	rd, wr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = wr
+	printResult(r, &checker.Options{}, noSummary)
+	os.Stdout = old
+	if err := wr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := io.ReadAll(rd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func TestPrintResultShowsCertificateError(t *testing.T) {
+	r := &checker.Result{Target: "x.test", EffectiveURL: "https://x.test/", Grade: "B", Score: 80,
+		CertificateError: "tls: failed to verify certificate: x509: certificate has expired"}
+	for _, noSummary := range []bool{false, true} {
+		if out := printed(t, r, noSummary); !strings.Contains(out, "Certificate not trusted") ||
+			!strings.Contains(out, "x509: certificate has expired") {
+			t.Errorf("noSummary=%v: no certificate warning in:\n%s", noSummary, out)
+		}
+	}
+	r.CertificateError = ""
+	if out := printed(t, r, false); strings.Contains(out, "Certificate not trusted") {
+		t.Errorf("warning without a certificate error:\n%s", out)
 	}
 }

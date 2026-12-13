@@ -37,6 +37,15 @@ func isCertError(err error) bool {
 	return errors.As(err, &certErr)
 }
 
+// certErrorText is the certificate verification error inside err.
+func certErrorText(err error) string {
+	var certErr *tls.CertificateVerificationError
+	if errors.As(err, &certErr) {
+		return certErr.Error()
+	}
+	return err.Error()
+}
+
 // redirectionRule returns the Observatory rule ID of the redirection test
 // (redirection.js v1.7.2). hops is the chain of responses starting with the
 // request for start, err the failure that ended the chain (nothing answered
@@ -68,8 +77,14 @@ func redirectionRule(start *url.URL, hops []hop, err error, certErr bool) string
 // checkRedirection follows the redirects of http://<host>/ by hand and
 // returns the rule ID of the result. The whole check, certificate retry
 // included, lasts at most the checker's timeout.
-func (c *Checker) checkRedirection(host string) string {
-	start := &url.URL{Scheme: schemeHTTP, Host: host, Path: "/"}
+func (c *Checker) checkRedirection(host, path string) (rule, certMsg string) {
+	if path == "" {
+		path = "/"
+	}
+	start := &url.URL{Scheme: schemeHTTP, Host: host, Path: path}
+	if unescaped, err := url.PathUnescape(path); err == nil {
+		start.Path, start.RawPath = unescaped, path
+	}
 
 	ctx := context.Background()
 	if c.opts.Timeout > 0 {
@@ -80,18 +95,23 @@ func (c *Checker) checkRedirection(host string) string {
 
 	hops, err := c.followHTTP(ctx, c.client, start)
 	certErr := false
-	if err != nil && c.insecure != nil && isCertError(err) {
+	if origErr := err; err != nil && c.insecure != nil && isCertError(err) {
 		// As Observatory: repeat without verification and report the certificate.
 		hops, err = c.followHTTP(ctx, c.insecure, start)
 		certErr = err == nil
+		if certErr {
+			certMsg = certErrorText(origErr)
+		}
 	}
-	return redirectionRule(start, hops, err, certErr)
+	return redirectionRule(start, hops, err, certErr), certMsg
 }
 
 // followHTTP requests start with GET and follows redirects by hand, up to
 // maxRedirects, whatever the client's own redirect policy. The cookie and the
-// custom headers go only to https URLs of the starting host.
+// custom headers go only to https URLs of the starting host, and never when
+// the client does not verify certificates because of an untrusted one.
 func (c *Checker) followHTTP(ctx context.Context, client *http.Client, start *url.URL) ([]hop, error) {
+	authenticate := c.mayAuthenticate(client)
 	noFollow := *client
 	noFollow.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
@@ -103,7 +123,7 @@ func (c *Checker) followHTTP(ctx context.Context, client *http.Client, start *ur
 			return hops, fmt.Errorf("creating the request: %w", err)
 		}
 		setBaseHeaders(req)
-		if cur.Scheme == schemeHTTPS && strings.EqualFold(cur.Hostname(), start.Hostname()) {
+		if authenticate && cur.Scheme == schemeHTTPS && strings.EqualFold(cur.Hostname(), start.Hostname()) {
 			if c.opts.Cookie != "" {
 				req.Header.Set("Cookie", c.opts.Cookie)
 			}

@@ -365,6 +365,7 @@ var Parameters = map[string][]string{
 	"ResProgressDone":    {"done", "total"},
 	"ResCounts":          {"ok", "failed"},
 	"ResAverage":         {"count", "score"},
+	"ResCertWarning":     {"error_"},
 	"ResStatus":          {"status"},
 	"OpenError":          {"url"},
 	"OpenSite":           {"url"},
@@ -411,6 +412,7 @@ type Translation struct {
 	ResProgressDone    func(done int, total int) string
 	ResCounts          func(ok int, failed int) string
 	ResAverage         func(count int, score int) string
+	ResCertWarning     func(error_ string) string
 	ResStatus          func(status string) string
 	OpenError          func(url string) string
 	OpenSite           func(url string) string
@@ -798,6 +800,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.ResAverage != nil {
 		s.ResAverage = t.ResAverage
+	}
+	if t.ResCertWarning != nil {
+		s.ResCertWarning = t.ResCertWarning
 	}
 	if t.ResStatus != nil {
 		s.ResStatus = t.ResStatus
@@ -1995,6 +2000,30 @@ func ResTableLabel(cx *core.Scope) string { return textFor(cx, textResTableLabel
 
 // ResTableLabel is the package's ResTableLabel in the language of msgs.
 func (msgs Messages) ResTableLabel() string { return msgs.text(textResTableLabel) }
+
+// ResCertWarning says "Certificate not trusted, scanned without verification: {error}"
+// in the language the app shows under cx.
+//
+// Warning in a site's detail: its HTTPS certificate was not trusted; the error is the verification failure.
+func ResCertWarning(cx *core.Scope, error_ string) string { return For(cx).ResCertWarning(error_) }
+
+// ResCertWarning is the package's ResCertWarning in the language of msgs.
+func (msgs Messages) ResCertWarning(error_ string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.ResCertWarning(error_))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].ResCertWarning; f != nil {
+			return f(error_)
+		}
+		switch lang {
+		case "", "en":
+			return "Certificate not trusted, scanned without verification: " + msgs.arg(error_)
+		case "fr":
+			return "Certificat non approuvé, analysé sans vérification : " + error_
+		}
+	}
+}
 
 // ResStatus says "· {status}"
 // in the language the app shows under cx.

@@ -160,7 +160,7 @@ func resultsTable(rs []*checker.Result) *table {
 		}
 		t.rows = append(t.rows, []any{
 			r.Target, r.EffectiveURL, r.StatusCode, r.Score, r.Grade,
-			r.SafeCount, r.UnsafeCount, strings.Join(names, ", "), nil,
+			r.SafeCount, r.UnsafeCount, strings.Join(names, ", "), nilIfEmpty(r.CertificateError),
 		})
 	}
 	return t
@@ -274,4 +274,12 @@ func gradeFormatting(f *excelize.File, n int) error {
 		return fmt.Errorf("grade formatting: %w", err)
 	}
 	return nil
+}
+
+// nilIfEmpty is an empty cell for an empty string.
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
