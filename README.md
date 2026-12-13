@@ -277,6 +277,10 @@ Each screen of the app (light theme):
 
 ![Results screen](docs/images/gui-results.png)
 
+A long header value, such as a Content-Security-Policy, is cut to three lines in the detail panel; **View whole value** opens it in a window, one directive per row with its sources, with a button to copy it.
+
+![Header value window](docs/images/gui-value.png)
+
 **Summary**: key figures, grade distribution and sites needing attention.
 
 ![Summary screen](docs/images/gui-summary.png)
