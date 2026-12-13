@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -69,5 +71,28 @@ func TestRunErrors(t *testing.T) {
 	}
 	if code := run(context.Background(), []string{"-bogus"}, &out, &errb, f); code != 1 {
 		t.Errorf("bad flag: exit %d", code)
+	}
+}
+
+type recordingTransport struct{ auth map[string]string }
+
+func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.auth[req.URL.Host] = req.Header.Get("Authorization")
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}")), Request: req}, nil
+}
+
+func TestTokenOnlySentToGitHubAPI(t *testing.T) {
+	rt := &recordingTransport{auth: map[string]string{}}
+	f := httpFetcher("secret", rt)
+	for _, u := range []string{latestURL, "https://raw.githubusercontent.com/mdn/x/v1/src/types.js"} {
+		if _, err := f(context.Background(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rt.auth["api.github.com"] != "Bearer secret" {
+		t.Errorf("api.github.com: %q", rt.auth["api.github.com"])
+	}
+	if rt.auth["raw.githubusercontent.com"] != "" {
+		t.Errorf("token leaked to raw.githubusercontent.com: %q", rt.auth["raw.githubusercontent.com"])
 	}
 }

@@ -29,12 +29,15 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Exit 0: equal, 3: different, anything else: failure.
+          # Exit 0: equal, 3: different, anything else: failure. The binary is
+          # built first because "go run" does not pass its exit status through.
+          go build -o "$RUNNER_TEMP/observatory-watch" ./tools/observatory-watch
           status=0
-          go run ./tools/observatory-watch \
+          "$RUNNER_TEMP/observatory-watch" \
             -snapshot internal/checker/testdata/observatory-score-table.json > report.md || status=$?
           if [ "$status" -eq 0 ]; then
             echo "Score table is up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           elif [ "$status" -eq 3 ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else

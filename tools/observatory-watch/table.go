@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -12,19 +13,62 @@ var (
 	// typeIDRe matches `Name: "id"` entries of the Expectation enum, which
 	// may be split over two lines by the formatter.
 	typeIDRe = regexp.MustCompile(`(\w+):\s*"([a-z0-9-]+)"`)
-	// entryRe matches one SCORE_TABLE entry: its Expectation key and the
-	// first modifier that follows (descriptions never contain "modifier:").
-	entryRe = regexp.MustCompile(`Expectation\.(\w+),\s*\{[\s\S]*?\bmodifier:\s*(-?\d+)`)
+	// keyRe matches any Expectation key; entryRe only the start of an entry.
+	keyRe      = regexp.MustCompile(`Expectation\.\w+`)
+	entryRe    = regexp.MustCompile(`\[\s*Expectation\.(\w+)\s*,`)
+	modifierRe = regexp.MustCompile(`\bmodifier:\s*(-?\d+)\s*,`)
 )
+
+// stripComments removes // and /* */ comments that are outside string and
+// template literals.
+func stripComments(src string) string {
+	var b strings.Builder
+	for i := 0; i < len(src); i++ {
+		c := src[i]
+		switch {
+		case c == '"' || c == '\'' || c == '`':
+			j := i + 1
+			for j < len(src) && src[j] != c {
+				if src[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			j = min(j+1, len(src))
+			b.WriteString(src[i:j])
+			i = j - 1
+		case strings.HasPrefix(src[i:], "//"):
+			for i < len(src) && src[i] != '\n' {
+				i++
+			}
+			b.WriteByte('\n')
+		case strings.HasPrefix(src[i:], "/*"):
+			end := strings.Index(src[i+2:], "*/")
+			if end < 0 {
+				return b.String()
+			}
+			i += end + 3
+			b.WriteByte(' ')
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
 
 // ParseScoreTable extracts SCORE_TABLE from Observatory's charts.js and maps
 // each Expectation to its string ID from types.js. It returns id -> modifier.
+// It fails rather than guess when an entry cannot be read.
 func ParseScoreTable(charts, types []byte) (map[string]int, error) {
-	_, table, found := strings.Cut(string(charts), "export const SCORE_TABLE")
+	_, table, found := strings.Cut(stripComments(string(charts)), "export const SCORE_TABLE")
 	if !found {
 		return nil, errors.New("SCORE_TABLE not found in charts.js")
 	}
-	_, enum, found := strings.Cut(string(types), "export const Expectation")
+	// The table ends at the first closing "]);" at the start of a line.
+	if end := strings.Index(table, "\n]);"); end >= 0 {
+		table = table[:end]
+	}
+	_, enum, found := strings.Cut(stripComments(string(types)), "export const Expectation")
 	if !found {
 		return nil, errors.New("the Expectation enum not found in types.js")
 	}
@@ -36,14 +80,27 @@ func ParseScoreTable(charts, types []byte) (map[string]int, error) {
 		ids[m[1]] = m[2]
 	}
 
+	starts := entryRe.FindAllStringSubmatchIndex(table, -1)
+	if keys := len(keyRe.FindAllString(table, -1)); keys != len(starts) {
+		return nil, fmt.Errorf("SCORE_TABLE has %d Expectation keys but %d readable entries", keys, len(starts))
+	}
 	rules := map[string]int{}
-	for _, m := range entryRe.FindAllStringSubmatch(table, -1) {
-		id, ok := ids[m[1]]
+	for i, s := range starts {
+		name := table[s[2]:s[3]]
+		id, ok := ids[name]
 		if !ok {
-			return nil, fmt.Errorf("the key Expectation.%s has no ID in types.js", m[1])
+			return nil, fmt.Errorf("the key Expectation.%s has no ID in types.js", name)
 		}
-		var modifier int
-		if _, err := fmt.Sscanf(m[2], "%d", &modifier); err != nil {
+		body := table[s[1]:]
+		if i+1 < len(starts) {
+			body = table[s[1]:starts[i+1][0]]
+		}
+		m := modifierRe.FindStringSubmatch(body)
+		if m == nil {
+			return nil, fmt.Errorf("%s: no integer modifier", id)
+		}
+		modifier, err := strconv.Atoi(m[1])
+		if err != nil {
 			return nil, fmt.Errorf("modifier of %s: %w", id, err)
 		}
 		rules[id] = modifier

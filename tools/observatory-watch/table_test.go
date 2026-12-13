@@ -54,6 +54,35 @@ func TestParseScoreTableErrors(t *testing.T) {
 	}
 }
 
+func TestParseScoreTableStrict(t *testing.T) {
+	types := `export const Expectation = { A: "a-id", B: "b-id", };`
+	parse := func(charts string) (map[string]int, error) { return ParseScoreTable([]byte(charts), []byte(types)) }
+
+	got, err := parse(`export const SCORE_TABLE = new Map([
+  // [ Expectation.B, { modifier: 9, } ],
+  /* [ Expectation.B, { modifier: 8, } ], */
+  [ Expectation.A, { description: ` + "`see https://x.y // not a comment`" + `, modifier: 5, } ],
+]);
+export const OTHER = [Expectation.B];`)
+	if err != nil || len(got) != 1 || got["a-id"] != 5 {
+		t.Errorf("comments / later export: %v, %v", got, err)
+	}
+
+	for name, charts := range map[string]string{
+		"no modifier borrows next": `export const SCORE_TABLE = new Map([
+ [ Expectation.A, { description: "x", } ],
+ [ Expectation.B, { modifier: 5, } ],
+]);`,
+		"quoted modifier":   `export const SCORE_TABLE = new Map([ [ Expectation.A, { modifier: "5", } ], ]);`,
+		"computed modifier": `export const SCORE_TABLE = new Map([ [ Expectation.A, { modifier: base + 1, } ], ]);`,
+		"unreadable key":    `export const SCORE_TABLE = new Map([ [ Expectation.A, { modifier: 5, } ], [ KEY(Expectation.B), { modifier: 5, } ], ]);`,
+	} {
+		if _, err := parse(charts); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
 func TestCompare(t *testing.T) {
 	old := map[string]int{"keep": 1, "gone": -5, "chg": 5}
 	cur := map[string]int{"keep": 1, "new": 10, "chg": 0}

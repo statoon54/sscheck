@@ -36,7 +36,7 @@ type snapshot struct {
 }
 
 func main() {
-	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, httpFetcher(os.Getenv("GITHUB_TOKEN"))))
+	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, httpFetcher(os.Getenv("GITHUB_TOKEN"), nil)))
 }
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fetcher) int {
@@ -47,7 +47,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fet
 	if err := fs.Parse(args); err != nil {
 		return exitError
 	}
-	if err := compareWith(ctx, *snapPath, *tag, stdout, &fetch); err != nil {
+	if err := compareWith(ctx, *snapPath, *tag, stdout, fetch); err != nil {
 		if errors.Is(err, errDifferent) {
 			return exitDifferent
 		}
@@ -59,7 +59,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fet
 
 var errDifferent = errors.New("score table differs")
 
-func compareWith(ctx context.Context, snapPath, tag string, stdout io.Writer, fetch *fetcher) error {
+func compareWith(ctx context.Context, snapPath, tag string, stdout io.Writer, fetch fetcher) error {
 	raw, err := os.ReadFile(snapPath)
 	if err != nil {
 		return fmt.Errorf("read snapshot: %w", err)
@@ -70,7 +70,7 @@ func compareWith(ctx context.Context, snapPath, tag string, stdout io.Writer, fe
 	}
 
 	if tag == "" {
-		body, err := (*fetch)(ctx, latestURL)
+		body, err := fetch(ctx, latestURL)
 		if err != nil {
 			return err
 		}
@@ -83,11 +83,11 @@ func compareWith(ctx context.Context, snapPath, tag string, stdout io.Writer, fe
 		tag = rel.TagName
 	}
 
-	charts, err := (*fetch)(ctx, fmt.Sprintf(rawURL, tag, "src/grader/charts.js"))
+	charts, err := fetch(ctx, fmt.Sprintf(rawURL, tag, "src/grader/charts.js"))
 	if err != nil {
 		return err
 	}
-	types, err := (*fetch)(ctx, fmt.Sprintf(rawURL, tag, "src/types.js"))
+	types, err := fetch(ctx, fmt.Sprintf(rawURL, tag, "src/types.js"))
 	if err != nil {
 		return err
 	}
@@ -106,15 +106,16 @@ func compareWith(ctx context.Context, snapPath, tag string, stdout io.Writer, fe
 	return errDifferent
 }
 
-// httpFetcher fetches over HTTPS, sending token as a bearer when it is set.
-func httpFetcher(token string) fetcher {
-	client := &http.Client{Timeout: 30 * time.Second}
+// httpFetcher fetches over HTTPS, sending token as a bearer when it is set,
+// to api.github.com only. rt is the transport (nil: the default one).
+func httpFetcher(token string, rt http.RoundTripper) fetcher {
+	client := &http.Client{Timeout: 30 * time.Second, Transport: rt}
 	return func(ctx context.Context, url string) ([]byte, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 		if err != nil {
 			return nil, fmt.Errorf("build request: %w", err)
 		}
-		if token != "" {
+		if token != "" && req.URL.Host == "api.github.com" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		resp, err := client.Do(req)
