@@ -907,6 +907,7 @@ func TestSmallRules(t *testing.T) {
 		{"corp cross-origin", h("Cross-Origin-Resource-Policy", "cross-origin"), true, nil, []string{"corp-header-invalid"}},
 		{"xfo allow-from", h("X-Frame-Options", "ALLOW-FROM https://a.example"), true, nil,
 			[]string{"x-frame-options-header-invalid", "x-frame-options-not-implemented"}},
+		{"hsts leading space before value", h("Strict-Transport-Security", "max-age= 3600"), true, map[string]int{"hsts-implemented-max-age-less-than-six-months": -10}, nil},
 		{"xfo bogus", h("X-Frame-Options", "bogus"), true, map[string]int{"x-frame-options-header-invalid": -20}, nil},
 	}
 	for _, tt := range tests {
@@ -924,6 +925,49 @@ func TestSmallRules(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestDuplicatedHeaders: repeated headers are read as one comma-joined value,
+// from real response headers.
+func TestDuplicatedHeaders(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		for _, kv := range [][2]string{
+			{"Strict-Transport-Security", "max-age=31536000"},
+			{"Cross-Origin-Resource-Policy", "same-origin"},
+			{"Referrer-Policy", "unsafe-url"},
+			{"X-Frame-Options", "DENY"},
+		} {
+			w.Header().Add(kv[0], kv[1])
+			w.Header().Add(kv[0], kv[1])
+		}
+		w.Header().Add("Referrer-Policy", "no-referrer")
+	}))
+	defer srv.Close()
+	c := New(&Options{Timeout: 5, Method: "GET", DisableSSL: true})
+	res := c.Check(srv.URL)
+	got := map[string]bool{}
+	for _, sr := range res.ScoreRules {
+		got[sr.ID] = true
+	}
+	for _, id := range []string{"hsts-header-invalid", "corp-header-invalid", "x-frame-options-header-invalid"} {
+		if !got[id] {
+			t.Errorf("%s not scored: %+v", id, res.ScoreRules)
+		}
+	}
+	if got["referrer-policy-unsafe"] {
+		t.Errorf("last known referrer token is private: %+v", res.ScoreRules)
+	}
+}
+
+func TestXFODuplicatedAllHeaders(t *testing.T) {
+	r := &Result{Score: 100, AllHeaders: http.Header{"X-Frame-Options": {"DENY", "DENY"}}}
+	applyObservatoryScoring(r, true, "")
+	for _, sr := range r.ScoreRules {
+		if sr.ID == "x-frame-options-header-invalid" {
+			return
+		}
+	}
+	t.Errorf("duplicated X-Frame-Options not invalid: %+v", r.ScoreRules)
 }
 
 func TestRuleFunctions(t *testing.T) {

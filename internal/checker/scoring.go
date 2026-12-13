@@ -76,7 +76,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	}
 
 	// X-Frame-Options scoring: one result per site
-	xfoValue := firstHeaderValue(result, "X-Frame-Options")
+	xfoValue := joinedHeaderValue(result, "X-Frame-Options")
 	sc.add(xfoRule(xfoValue, cspHasFrameAncestors(cspValue)))
 
 	// Subresource Integrity (SRI) scoring
@@ -474,19 +474,20 @@ func hstsRule(value string, present, https bool) string {
 	}
 }
 
-// observatoryHSTSMinMaxAge is Observatory's six months (15768000 is exact, but many sites use 15552000).
 const (
 	ruleHSTSInvalid    = "hsts-header-invalid"
 	ruleHSTSLongEnough = "hsts-implemented-max-age-at-least-six-months"
 	valueCrossOrigin   = "cross-origin"
 )
 
+// observatoryHSTSMinMaxAge is Observatory's six months (15768000 is exact, but many sites use 15552000).
 const observatoryHSTSMinMaxAge = 15_552_000
 
 // jsParseInt mimics Number.parseInt(s, 10) for the comparison with
 // observatoryHSTSMinMaxAge: leading digits (optional sign) are read, large values
 // saturate, and no digits (NaN) returns a value that is never "less than".
 func jsParseInt(s string) int {
+	s = strings.TrimLeft(s, " \t\n\r\v\f")
 	neg := false
 	if s != "" && (s[0] == '-' || s[0] == '+') {
 		neg = s[0] == '-'
@@ -582,13 +583,11 @@ func cspHasFrameAncestors(csp string) bool {
 	return found
 }
 
-// firstHeaderValue returns the first value of a response header (Observatory's
-// getFirstHttpHeader), falling back to the displayed value.
-func firstHeaderValue(result *Result, name string) string {
-	for k, v := range result.AllHeaders {
-		if strings.EqualFold(k, name) && len(v) > 0 {
-			return v[0]
-		}
+// joinedHeaderValue returns a response header as Observatory reads it: the
+// values of a repeated header joined with ", ". It falls back to the displayed value.
+func joinedHeaderValue(result *Result, name string) string {
+	if v := getHeaderValue(result.AllHeaders, name); v != "" {
+		return v
 	}
 	if h := getHeaderByName(result.PresentHeaders, name); h != nil {
 		return h.Value
