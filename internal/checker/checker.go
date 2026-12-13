@@ -349,6 +349,16 @@ func (c *Checker) Check(target string) *Result {
 	// Check if HTTPS
 	isHTTPS := strings.HasPrefix(result.EffectiveURL, "https://")
 
+	// Read HTML content for SRI analysis. A HEAD request that fell back to GET
+	// has a body too, so the test is on the request that produced the response.
+	// The body is read at once: the client's timeout covers it, and the
+	// lookups below would eat into it.
+	var htmlContent string
+	var asHTML bool
+	if resp.Request.Method == methodGet {
+		htmlContent, asHTML = readHTML(resp)
+	}
+
 	// HSTS preload list (opt-in): Observatory looks the scanned site up, not the final URL.
 	if c.opts.HSTSPreloadCheck && isHTTPS {
 		if parsed, err := url.Parse(target); err == nil {
@@ -497,14 +507,6 @@ func (c *Checker) Check(target string) *Result {
 	// Analyze CORS
 	if c.opts.ShowCORS {
 		result.CORS = analyzeCORS(resp.Header)
-	}
-
-	// Read HTML content for SRI analysis. A HEAD request that fell back to GET
-	// has a body too, so the test is on the request that produced the response.
-	var htmlContent string
-	var asHTML bool
-	if resp.Request.Method == methodGet {
-		htmlContent, asHTML = readHTML(resp)
 	}
 
 	// HTTP to HTTPS redirection: a separate request, so only for a target

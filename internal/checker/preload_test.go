@@ -463,3 +463,35 @@ func TestPreloadLookupsBoundedByRedirectCheck(t *testing.T) {
 		t.Errorf("second lookup = %v, %v; the cut lookup was remembered", ok, err)
 	}
 }
+
+// A slow preload lookup must not eat into the time left to read the page:
+// http.Client.Timeout covers the body, so the body is read first.
+func TestPreloadLookupDoesNotCutThePage(t *testing.T) {
+	slowAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(1200 * time.Millisecond):
+		case <-r.Context().Done():
+			return
+		}
+		io.WriteString(w, `{"status":"unknown"}`) //nolint:errcheck // test answer
+	}))
+	defer slowAPI.Close()
+	page := `<html><script src="https://cdn.other.net/x.js"></script>` + strings.Repeat("x", 1<<20) + `</html>`
+	site := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.Header().Set("Strict-Transport-Security", hstsPlain)
+		io.WriteString(w, page) //nolint:errcheck // the client may give up
+	}))
+	site.Config.ErrorLog = log.New(io.Discard, "", 0)
+	defer site.Close()
+
+	for _, check := range []bool{false, true} {
+		c := New(&Options{DisableSSL: true, HSTSPreloadCheck: check, Method: methodGet, Timeout: 1})
+		c.preloadAPI = slowAPI.URL
+		routeTo(c, site, site)
+		r := c.Check("www.example.com")
+		if r.Error != "" || ruleByID(r, "sri-not-implemented-but-external-scripts-loaded-securely") == nil {
+			t.Errorf("preload check %v: error %q, rules %+v", check, r.Error, r.ScoreRules)
+		}
+	}
+}
