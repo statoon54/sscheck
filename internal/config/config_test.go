@@ -10,7 +10,7 @@ import (
 )
 
 func TestDefaultMatchesCLIFlags(t *testing.T) {
-	want := Config{Workers: 10, Method: "HEAD", Timeout: 10, FollowRedirects: true, Theme: "system"}
+	want := Config{Workers: 10, Method: "GET", Timeout: 10, FollowRedirects: true, Theme: "system"}
 	if got := Default(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Default() = %+v, want %+v", got, want)
 	}
@@ -61,7 +61,7 @@ func TestLoadPartialFileKeepsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Workers != 25 || got.Method != "HEAD" || got.Timeout != 10 || !got.FollowRedirects {
+	if got.Workers != 25 || got.Method != "GET" || got.Timeout != 10 || !got.FollowRedirects {
 		t.Fatalf("unexpected config %+v", got)
 	}
 }
@@ -185,5 +185,15 @@ func TestOptions(t *testing.T) {
 	}
 	if !reflect.DeepEqual(o.CustomHeaders, c.Headers) || o.Port != "8443" || o.ProxyURL != "http://p:1" || o.Cookie != "a=b" {
 		t.Fatalf("unexpected options %+v", o)
+	}
+}
+
+func TestLoadKeepsExplicitHEAD(t *testing.T) {
+	got, err := Load(writeFile(t, "method: HEAD\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Method != "HEAD" {
+		t.Fatalf("Method = %q, want HEAD", got.Method)
 	}
 }

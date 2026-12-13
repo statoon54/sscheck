@@ -51,7 +51,7 @@ func (e *ValidationError) Error() string {
 func Default() Config {
 	return Config{
 		Workers:         10,
-		Method:          "HEAD",
+		Method:          "GET",
 		Timeout:         10,
 		FollowRedirects: true,
 		Theme:           "system",

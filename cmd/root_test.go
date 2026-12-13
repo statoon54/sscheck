@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -419,5 +420,55 @@ func TestValidTargets(t *testing.T) {
 	}
 	if n := len(warnings); n != 2 {
 		t.Errorf("%d warning lines, want 2", n)
+	}
+}
+
+// scanMethod resolves the configuration from args (no config file) and
+// returns the HTTP method the server sees for one scan.
+func scanMethod(t *testing.T, args ...string) string {
+	t.Helper()
+	var mu sync.Mutex
+	var seen []string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method)
+		mu.Unlock()
+	}))
+	defer srv.Close()
+
+	cfg, err := resolveWith(t, "", args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := cfg.Options()
+	opts.JSONOutput = true
+	checker.New(&opts).CheckAll([]string{srv.URL})
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seen) != 1 {
+		t.Fatalf("server saw %v, want one request", seen)
+	}
+	return seen[0]
+}
+
+func TestScanUsesGETByDefault(t *testing.T) {
+	if got := scanMethod(t); got != "GET" {
+		t.Errorf("default method = %s, want GET", got)
+	}
+}
+
+func TestScanMethodFlagHEAD(t *testing.T) {
+	if got := scanMethod(t, "-m", "HEAD"); got != "HEAD" {
+		t.Errorf("-m HEAD sent %s", got)
+	}
+}
+
+func TestConfigFileHEADKept(t *testing.T) {
+	cfg, err := resolveWith(t, "method: HEAD\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Method != "HEAD" {
+		t.Errorf("Method = %s, want HEAD", cfg.Method)
 	}
 }

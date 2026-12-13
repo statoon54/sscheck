@@ -94,7 +94,7 @@ Flags:
   -I, --info                 Display information disclosure headers
   -i, --interactive          Run in interactive mode with TUI
   -j, --json                 Output results in JSON format
-  -m, --method string        HTTP method to use (HEAD, GET, POST, PUT, DELETE) (default "HEAD")
+  -m, --method string        HTTP method to use (GET, HEAD, POST, PUT, DELETE) (default "GET")
       --no-summary           Disable score summary table
   -p, --port string          Set a custom port to connect to
       --proxy string         Set a proxy (e.g., http://127.0.0.1:8080)
@@ -116,8 +116,8 @@ sscheck -H "Authorization: Bearer token" https://api.example.com
 # Check with cookies
 sscheck -c "session=abc123" https://example.com
 
-# Use GET method instead of HEAD
-sscheck -m GET https://example.com
+# Use HEAD instead of GET (faster, no body, no SRI analysis)
+sscheck -m HEAD https://example.com
 
 # Show all information (info + cache + deprecated)
 sscheck -I -x -k https://example.com
@@ -153,34 +153,30 @@ sscheck --no-summary github.com google.com microsoft.com
 
 A target is a host name (`example.com`), an IP address (`10.0.0.1`, scanned over http) or an `http://` / `https://` URL; the scheme may be in any case (`Https://` works). Anything else, such as `ftp://…`, `https//…` or a host name with spaces, is skipped with a warning on stderr, and sscheck exits with an error when no valid target is left. The desktop app refuses the same lines on import.
 
-#### HTTP Method: HEAD vs GET
+#### HTTP Method: GET vs HEAD
 
-By default, sscheck uses the **HEAD** method for performance (no body download). However, some sites like **Google.com** send different headers with HEAD vs GET:
+By default, sscheck uses the **GET** method, as Mozilla Observatory does: some sites, such as **Google.com**, send different headers with HEAD and GET, and only GET gives the same score as Observatory. The body is read only when the response is HTML (`text/html` or `application/xhtml+xml`), and at most 2 MiB of it.
 
 ```bash
-# HEAD method (default) - Google doesn't send HSTS
+# GET method (default) - Google sends HSTS
 ./sscheck google.com
-# Score: 50 (missing HSTS: -20)
 
-# GET method - Google sends HSTS
-./sscheck google.com -m GET
-# Score: 65 (HSTS present)
+# HEAD method - Google doesn't send HSTS
+./sscheck google.com -m HEAD
 ```
 
-**Recommendation:** Use `-m GET` for the most accurate analysis, especially when comparing with Mozilla Observatory scores.
+`-m HEAD` (or `method: HEAD` in the config file) is faster because no body is downloaded. If a HEAD request gets a 404 or 405, sscheck retries it with GET.
 
 #### Subresource Integrity (SRI) Scoring
 
 **SRI analysis is only performed with GET requests** that return HTML content. HEAD requests cannot assess SRI as they don't return the page body.
 
 ```bash
-# HEAD method - SRI not analyzed
+# GET method (default) - SRI analyzed
 ./sscheck microsoft.com
-# Score: 30 (SRI scoring skipped)
 
-# GET method - SRI analyzed
-./sscheck microsoft.com -m GET
-# Score: 25 (SRI missing: -5)
+# HEAD method - SRI not analyzed
+./sscheck microsoft.com -m HEAD
 ```
 
 SRI scoring checks if external scripts (from different domains) have the `integrity` attribute. Mozilla Observatory applies:
@@ -188,7 +184,7 @@ SRI scoring checks if external scripts (from different domains) have the `integr
 - **-5 points**: External scripts without SRI
 - **+5 points**: All external scripts have SRI
 
-**Note:** HEAD requests are faster but skip SRI analysis. Use GET for complete security assessment.
+**Note:** HEAD requests are faster but skip SRI analysis. Use GET (the default) for complete security assessment.
 
 ## Interactive Mode
 
@@ -242,7 +238,7 @@ Use `--config <path>` to read another file. A complete example, with the default
 ```yaml
 workers: 10            # concurrent workers, 1-100
 timeout: 10            # request timeout in seconds, 1-300
-method: HEAD           # HEAD, GET, POST, PUT or DELETE
+method: GET            # GET, HEAD, POST, PUT or DELETE
 follow_redirects: true
 disable_ssl: false     # skip TLS certificate validation
 port: ""               # custom port, empty or 1-65535

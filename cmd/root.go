@@ -155,7 +155,7 @@ func registerFlags(cmd *cobra.Command) {
 	cmd.Flags().
 		BoolVarP(&disableSSL, "disable-ssl", "d", false, "Disable SSL/TLS certificate validation")
 	cmd.Flags().
-		StringVarP(&method, "method", "m", "HEAD", "HTTP method to use (HEAD, GET, POST, PUT, DELETE)")
+		StringVarP(&method, "method", "m", "GET", "HTTP method to use (GET, HEAD, POST, PUT, DELETE)")
 	cmd.Flags().BoolVarP(&jsonOutput, "json", "j", false, "Output results in JSON format")
 	cmd.Flags().
 		BoolVarP(&showInfo, "info", "I", false, "Display information disclosure headers")

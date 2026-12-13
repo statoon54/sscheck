@@ -56,7 +56,7 @@ func TestSaveSurvivesLeavingScreen(t *testing.T) {
 	app.Press("id:cfg-save")
 	app.Press("id:nav-import")
 	close(release)
-	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:config-summary").Text == "20 workers · HEAD · 10 s" })
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:config-summary").Text == "20 workers · GET · 10 s" })
 
 	app.Press("id:nav-config")
 	setNumber(app, "cfg-workers", "30")
@@ -65,7 +65,7 @@ func TestSaveSurvivesLeavingScreen(t *testing.T) {
 	if c := mustLoad(t, path); c.Workers != 30 {
 		t.Errorf("file holds %d workers, want 30", c.Workers)
 	}
-	app.WaitUntil(time.Second, func() bool { return app.Find("id:config-summary").Text == "30 workers · HEAD · 10 s" })
+	app.WaitUntil(time.Second, func() bool { return app.Find("id:config-summary").Text == "30 workers · GET · 10 s" })
 }
 
 // TestThemeSaveSurvivesLeavingScreen chooses a theme on the Configuration
@@ -203,7 +203,7 @@ func TestInvalidConfigFileIsReported(t *testing.T) {
 	if got := app.Find("id:config-error").Children[0].Text; !strings.Contains(got, "workers") {
 		t.Errorf("error = %q, want it to name workers", got)
 	}
-	if got := app.Find("id:config-summary").Text; got != "10 workers · HEAD · 10 s" {
+	if got := app.Find("id:config-summary").Text; got != "10 workers · GET · 10 s" {
 		t.Errorf("summary = %q, want the defaults", got)
 	}
 }

@@ -118,7 +118,7 @@ func TestWriteXLSXSummary(t *testing.T) {
 	for _, row := range rows(t, f, SheetSummary) {
 		all = append(all, row...)
 	}
-	for _, want := range []string{"2026-12-11 20:56", "HEAD", "Content-Security-Policy", "B"} {
+	for _, want := range []string{"2026-12-11 20:56", "GET", "Content-Security-Policy", "B"} {
 		if !slices.Contains(all, want) {
 			t.Errorf("summary lacks %q: %v", want, all)
 		}

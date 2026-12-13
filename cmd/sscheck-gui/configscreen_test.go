@@ -134,7 +134,7 @@ func TestSaveErrorShown(t *testing.T) {
 		t.Error("saved message after a failed write")
 	}
 	app.Find("id:cfg-dirty") // the saved configuration is unchanged
-	if got := app.Find("id:config-summary").Text; got != "10 workers · HEAD · 10 s" {
+	if got := app.Find("id:config-summary").Text; got != "10 workers · GET · 10 s" {
 		t.Errorf("sidebar summary = %q, saved configuration changed", got)
 	}
 }

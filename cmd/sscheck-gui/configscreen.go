@@ -214,7 +214,7 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 	}
 
 	methods := make([]ui.Option[string], 0, 5)
-	for _, m := range []string{"HEAD", "GET", "POST", "PUT", "DELETE"} {
+	for _, m := range []string{"GET", "HEAD", "POST", "PUT", "DELETE"} {
 		methods = append(methods, ui.Option[string]{Value: m, Label: m})
 	}
 	methodTitle := func() string { return locales.CfgMethod(cx) }

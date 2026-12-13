@@ -1,8 +1,11 @@
 package checker
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 )
 
@@ -1098,4 +1101,120 @@ func containsSubstring(s, substr string) bool {
 		}
 	}
 	return false
+}
+
+// readHTMLFrom serves body with the given Content-Type and runs readHTML on
+// the response. It also returns the bytes the client received before it
+// stopped reading.
+func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, written int64) {
+	t.Helper()
+	var sent atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", contentType)
+		chunk := make([]byte, 32<<10)
+		for off := 0; off < len(body); off += len(chunk) {
+			end := min(off+len(chunk), len(body))
+			n, err := w.Write(body[off:end])
+			sent.Add(int64(n))
+			if err != nil {
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := readHTML(resp)
+	_ = resp.Body.Close() //nolint:errcheck // test cleanup
+	return got, sent.Load()
+}
+
+func TestReadHTML(t *testing.T) {
+	t.Run("html body is returned", func(t *testing.T) {
+		got, _ := readHTMLFrom(t, "text/html; charset=utf-8", []byte("<p>hi</p>"))
+		if got != "<p>hi</p>" {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("xhtml body is returned", func(t *testing.T) {
+		got, _ := readHTMLFrom(t, "application/xhtml+xml", []byte("<p>hi</p>"))
+		if got != "<p>hi</p>" {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("non html is not read", func(t *testing.T) {
+		body := bytes.Repeat([]byte("x"), 10<<20)
+		got, written := readHTMLFrom(t, "application/pdf", body)
+		if got != "" {
+			t.Errorf("got %d bytes, want none", len(got))
+		}
+		if written > 1<<20 {
+			t.Errorf("server wrote %d bytes of a PDF body, want the client to stop early", written)
+		}
+	})
+	t.Run("missing content type is not read", func(t *testing.T) {
+		got, _ := readHTMLFrom(t, "", []byte("<p>hi</p>"))
+		if got != "" {
+			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("body is capped", func(t *testing.T) {
+		body := bytes.Repeat([]byte("a"), 3<<20)
+		got, _ := readHTMLFrom(t, "text/html", body)
+		if len(got) != maxBodyBytes {
+			t.Errorf("len = %d, want %d", len(got), maxBodyBytes)
+		}
+	})
+	t.Run("huge body transfers little past the cap", func(t *testing.T) {
+		body := bytes.Repeat([]byte("a"), 10<<20)
+		got, written := readHTMLFrom(t, "text/html", body)
+		if len(got) != maxBodyBytes {
+			t.Errorf("len = %d, want %d", len(got), maxBodyBytes)
+		}
+		if written > maxBodyBytes+4<<20 { // cap plus socket buffers
+			t.Errorf("server wrote %d bytes, want about %d", written, maxBodyBytes)
+		}
+	})
+}
+
+// A HEAD request that falls back to GET gets its HTML read, so SRI applies.
+func TestCheckHeadFallbackReadsHTML(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == methodHead {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<script src="https://cdn.example.net/a.js"></script>`)) //nolint:errcheck // test handler
+	}))
+	defer server.Close()
+
+	c := New(&Options{Timeout: 10, Method: methodHead, DisableSSL: true})
+	result := c.Check(server.URL)
+	found := false
+	for _, r := range result.ScoreRules {
+		if r.ID == "sri-not-implemented-but-external-scripts-loaded-securely" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("SRI rule missing after HEAD→GET fallback: %+v", result.ScoreRules)
+	}
+}
+
+func TestCheckHEADSendsHEAD(t *testing.T) {
+	var method string
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { method = r.Method }))
+	defer server.Close()
+	New(&Options{Timeout: 10, Method: methodHead}).Check(server.URL)
+	if method != methodHead {
+		t.Errorf("method = %s, want HEAD", method)
+	}
 }

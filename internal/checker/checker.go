@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -152,6 +153,24 @@ func (c *Checker) CheckAllWithProgress(targets []string, onProgress ProgressCall
 
 	wg.Wait() // Wait for all goroutines to finish
 	return results
+}
+
+// maxBodyBytes caps how much of a response body is read for HTML analysis.
+const maxBodyBytes = 2 << 20
+
+// readHTML returns the body of an HTML response (text/html or
+// application/xhtml+xml), reading at most maxBodyBytes. Any other content type
+// returns "" without reading the body; bytes past the cap are not read.
+func readHTML(resp *http.Response) string {
+	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if err != nil || (mediaType != "text/html" && mediaType != "application/xhtml+xml") {
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return ""
+	}
+	return string(body)
 }
 
 // doRequestWithFallback makes an HTTP request with automatic fallback to GET if HEAD fails
@@ -401,14 +420,11 @@ func (c *Checker) Check(target string) *Result {
 		result.CORS = analyzeCORS(resp.Header)
 	}
 
-	// Read HTML content for SRI analysis (only for GET requests)
+	// Read HTML content for SRI analysis. A HEAD request that fell back to GET
+	// has a body too, so the test is on the request that produced the response.
 	var htmlContent string
-	if c.opts.Method == methodGet {
-		// Read the response body
-		bodyBytes, err := io.ReadAll(resp.Body)
-		if err == nil {
-			htmlContent = string(bodyBytes)
-		}
+	if resp.Request.Method == methodGet {
+		htmlContent = readHTML(resp)
 	}
 
 	// Apply final scoring adjustments based on collected data
