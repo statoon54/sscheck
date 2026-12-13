@@ -1,0 +1,57 @@
+name: Observatory watch
+
+# Weekly check that sscheck's copy of Mozilla Observatory's score table
+# (internal/checker/testdata/observatory-score-table.json) is still current.
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Compare with the latest Observatory release
+        id: compare
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Exit 0: equal, 3: different, anything else: failure.
+          status=0
+          go run ./tools/observatory-watch \
+            -snapshot internal/checker/testdata/observatory-score-table.json > report.md || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "Score table is up to date."
+          elif [ "$status" -eq 3 ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            exit "$status"
+          fi
+
+      - name: Open or update the issue
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          title="Barème Observatory modifié"
+          # The search is fuzzy: keep only an exact title match.
+          number=$(gh issue list --state open --search "in:title \"$title\"" \
+            --json number,title --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file report.md
+          else
+            gh issue create --title "$title" --body-file report.md
+          fi
