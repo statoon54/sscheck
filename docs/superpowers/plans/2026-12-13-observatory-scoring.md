@@ -208,3 +208,16 @@
 - [ ] **Step 2: Write** the README changes (rule table written by hand) and run the test — PASS.
 - [ ] **Step 3: Run** the full checks from Global Constraints.
 - [ ] **Step 4: Commit** `docs: document the Observatory v1.7.2 scoring`.
+
+### Task 12: Release the GUI for macOS and Linux
+
+Added 2026-12-13 at the user's request. Decisions: macOS **ad hoc** signing for now (no Apple account; Developer ID can come later without changing the rest); targets **macos_arm64** (DMG) and **linux_x64** (`.deb`, Arch `.pkg.tar.gz`, `.AppImage` + `.zsync`); published **in the same GitHub release** GoReleaser creates for the CLI on a `v*` tag. Windows stays in `nsgo.yaml` but is not released here.
+
+**Files:** Modify `cmd/sscheck-gui/nsgo.yaml` (`linux: { packages: [deb, arch, appimage] }`, `release: { github: statoon54/sscheck }`), `.github/workflows/release.yaml` (new job `gui`), `Makefile` (target `gui-dist`), `README.md` (install section for the desktop app, the Gatekeeper step for an ad hoc signed app: `xattr -d com.apple.quarantine /Applications/sscheck.app` or System Settings › Privacy & Security › Open Anyway; AppImage needs FUSE).
+
+- [ ] **Step 1: Build locally** from `cmd/sscheck-gui`: `go tool nsgo build -target macos_arm64,linux_x64 -version 0.0.0-dev` and list `dist/releases`. Record the file names; check none collides with GoReleaser's assets (`checksums.txt`, the CLI archives from `.goreleaser.yaml` `archives.name_template`). If NSGo writes a file whose name collides (for example a checksum file or `install.sh` that GoReleaser also writes), rename it in the job before upload or leave it out, and say which.
+- [ ] **Step 2: Makefile** `gui-dist`: the same build command with `VERSION` from the Makefile's existing version variable; `make gui-dist` must work on a Mac.
+- [ ] **Step 3: Workflow job `gui`** in `release.yaml`: `needs: release`, `runs-on: macos-15` (arm64), `permissions: contents: write`; `actions/checkout@v4`, `actions/setup-go@v5` with `go-version-file: go.mod`; run the GUI tests (`go tool nsgo test ./cmd/sscheck-gui/...`); build with `-version ${GITHUB_REF_NAME#v}`; `gh release upload "$GITHUB_REF_NAME" <files> --clobber` with `GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}`. Validate with `actionlint` if installed; otherwise say the job is unvalidated until a tag runs it.
+- [ ] **Step 4: README** install section as above, and the `make gui-dist` line in the Makefile help.
+- [ ] **Step 5: Run** the local build again, `make gui-dist`, `golangci-lint run ./...` — PASS.
+- [ ] **Step 6: Commit** `ci: release the desktop app for macOS and Linux`.

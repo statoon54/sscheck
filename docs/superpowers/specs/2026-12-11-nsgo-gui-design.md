@@ -34,7 +34,7 @@ La configuration sauvegardée par l'écran sert aussi au CLI : on règle une foi
 - Persister la liste de serveurs importée entre deux lancements (liste de session).
 - Historique des analyses : le récapitulatif porte sur la dernière analyse de la session ; pour garder une trace, on exporte vers Excel.
 - Autres formats d'export depuis la GUI (CSV, JSON, PDF) ; le CLI garde son `--json`.
-- Empaquetage/release de la GUI dans goreleaser (le CLI reste publié comme aujourd'hui).
+- ~~Empaquetage/release de la GUI~~ : levé le 2026-12-13 — la GUI est publiée pour macOS arm64 (DMG signé ad hoc) et Linux x64 (.deb, Arch, AppImage) dans la release GitHub du tag, construite par `nsgo build` dans un job macOS (pas par GoReleaser, qui garde le CLI).
 - Annulation d'une analyse en cours (le `checker` n'a pas de `context`) — le bouton « Analyser » est simplement désactivé pendant l'analyse.
 
 ## Anti-objectifs
