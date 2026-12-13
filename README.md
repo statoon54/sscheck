@@ -281,6 +281,23 @@ Each screen of the app (light theme):
 
 ![Summary screen](docs/images/gui-summary.png)
 
+### Install the desktop app
+
+Download the files of your system from the [latest release](https://github.com/statoon54/sscheck/releases/latest) (`sscheck-gui-<version>-...`, checked by `sscheck-gui-checksums.txt`):
+
+| System | File | Install |
+| ------ | ---- | ------- |
+| macOS (Apple Silicon) | `sscheck-gui-<version>-macos-arm64.dmg` | Open the disk image and drag **sscheck** into Applications |
+| Debian, Ubuntu | `sscheck-gui-<version>-linux-x64.deb` | `sudo apt install ./sscheck-gui-<version>-linux-x64.deb` |
+| Arch Linux | `sscheck-gui-<version>-linux-x64.pkg.tar.gz` | `sudo pacman -U sscheck-gui-<version>-linux-x64.pkg.tar.gz` |
+| Any Linux (x64) | `sscheck-gui-<version>-linux-x64.AppImage` | `chmod +x sscheck-gui-<version>-linux-x64.AppImage`, then run it |
+
+- **macOS**: the app is signed ad hoc, not with an Apple Developer ID, so Gatekeeper blocks the first launch. Right-click **sscheck** and choose **Open**, or allow it in System Settings > Privacy & Security > **Open Anyway**, or remove the quarantine flag: `xattr -dr com.apple.quarantine /Applications/sscheck.app`.
+- **AppImage**: it needs FUSE 2 (`libfuse2`, or `libfuse2t64` on recent Ubuntu). Without it, run `./sscheck-gui-<version>-linux-x64.AppImage --appimage-extract-and-run`.
+- Windows is not released yet; build it from source (below).
+
+Build it from a clone of the repository:
+
 ```bash
 # Run the app with hot reload (from a clone of the repository)
 make gui-dev
@@ -290,6 +307,9 @@ make gui
 
 # Run the GUI tests (headless)
 make gui-test
+
+# Package the app like a release (.dmg, .deb, Arch package, .AppImage)
+make gui-dist
 ```
 
 The GUI tools are run through `go tool nsgo`, so nothing needs to be installed besides Go. The scan always uses the **saved** configuration.

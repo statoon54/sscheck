@@ -44,7 +44,7 @@ YELLOW := \033[0;33m
 RED := \033[0;31m
 NC := \033[0m # No Color
 
-.PHONY: all build clean test lint fmt vet deps help version release release-dry-run install uninstall gui gui-dev gui-test
+.PHONY: all build clean test lint fmt vet deps help version release release-dry-run install uninstall gui gui-dev gui-test gui-dist
 
 # Default target
 all: clean lint test build
@@ -91,6 +91,14 @@ gui:
 	@echo "$(GREEN)Building sscheck-gui...$(NC)"
 	cd $(GUI_DIR) && $(NSGO) build
 	@echo "$(GREEN)✓ GUI build complete: $(GUI_DIR)/dist$(NC)"
+
+# Build the release packages like the release workflow does, in $(GUI_DIR)/dist/releases:
+# a .dmg (macOS arm64, ad hoc signed) and a .deb, an Arch .pkg.tar.gz and an
+# .AppImage (Linux x64). The app's version is VERSION without its leading v.
+gui-dist:
+	@echo "$(GREEN)Packaging sscheck-gui $(VERSION)...$(NC)"
+	cd $(GUI_DIR) && $(NSGO) build -target macos_arm64,linux_x64 -version $(patsubst v%,%,$(VERSION))
+	@echo "$(GREEN)✓ Packages: $(GUI_DIR)/dist/releases$(NC)"
 
 # Run the desktop GUI with hot reload
 gui-dev:
@@ -229,6 +237,7 @@ help:
 	@echo ""
 	@echo "GUI targets:"
 	@echo "  gui           Build the desktop GUI (cmd/sscheck-gui)"
+	@echo "  gui-dist      Package the desktop GUI (.dmg, .deb, Arch package, .AppImage)"
 	@echo "  gui-dev       Run the desktop GUI with hot reload"
 	@echo "  gui-test      Run the desktop GUI tests (headless)"
 	@echo ""

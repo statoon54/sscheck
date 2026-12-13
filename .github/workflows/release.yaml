@@ -39,3 +39,44 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_OWNER: ${{ github.repository_owner }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  gui:
+    # The desktop app (cmd/sscheck-gui): a macOS host builds the macOS and the
+    # Linux packages. The app is signed ad hoc (no Apple developer account).
+    # Its files go to the release the job above created, named
+    # sscheck-gui-<version>-..., which cannot collide with GoReleaser's assets.
+    needs: release
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go tool nsgo test ./cmd/sscheck-gui/...
+
+      - name: Build the packages
+        # The app's version is the tag without its leading v; it overrides the
+        # version in nsgo.yaml (nothing is committed).
+        working-directory: cmd/sscheck-gui
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          go tool nsgo build -target macos_arm64,linux_x64 -version "$version"
+
+      - name: Stage the release assets
+        run: tools/gui-release-assets.sh "$VERSION" cmd/sscheck-gui/dist/releases gui-assets
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" gui-assets/* --clobber

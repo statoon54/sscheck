@@ -18,3 +18,8 @@ build:
   open: false
   # A desktop app: sscheck-gui is not shipped for phones or the web.
   targets: [macos_arm64, windows_x64, linux_x64]
+
+# The repository the install scripts and the AppImage's update locator point
+# at; the release workflow uploads the app's files to that repository's release.
+release:
+  github: statoon54/sscheck
