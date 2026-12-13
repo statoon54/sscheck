@@ -116,7 +116,7 @@ sscheck -H "Authorization: Bearer token" https://api.example.com
 # Check with cookies
 sscheck -c "session=abc123" https://example.com
 
-# Use HEAD instead of GET (faster, no body, no SRI analysis)
+# Use HEAD instead of GET (faster, no body, so no SRI or meta tag analysis)
 sscheck -m HEAD https://example.com
 
 # Show all information (info + cache + deprecated)
@@ -134,14 +134,14 @@ sscheck -d https://self-signed.example.com
 # Batch scan with 20 workers
 sscheck -w 20 --hfile large-hosts.txt
 
-# Cookie security analysis (use -m GET to receive cookies)
-sscheck --cookies -m GET https://example.com
+# Show the cookie analysis (GET is the default method)
+sscheck --cookies https://example.com
 
 # CORS configuration analysis (CORS headers are typically on APIs)
-sscheck --cors -m GET https://api.example.com
+sscheck --cors https://api.example.com
 
 # Full security analysis
-sscheck --cookies --cors -m GET -I -x -k https://example.com
+sscheck --cookies --cors -I -x -k https://example.com
 
 # Disable score summary table
 sscheck --no-summary github.com google.com microsoft.com
@@ -169,7 +169,7 @@ By default, sscheck uses the **GET** method, as Mozilla Observatory does: some s
 
 #### Subresource Integrity (SRI) Scoring
 
-**SRI analysis is only performed with GET requests** that return HTML content. HEAD requests cannot assess SRI as they don't return the page body.
+SRI is scored from the HTML of the page, so it is analyzed when the request that produced the response was a GET (the default, or the GET retry of a HEAD that got a 404 or 405) and the response is HTML. A plain `-m HEAD` scan has no body: no SRI rule, and the `<meta>` policies below are not read either.
 
 ```bash
 # GET method (default) - SRI analyzed
@@ -179,12 +179,14 @@ By default, sscheck uses the **GET** method, as Mozilla Observatory does: some s
 ./sscheck microsoft.com -m HEAD
 ```
 
-SRI scoring checks if external scripts (from different domains) have the `integrity` attribute. Mozilla Observatory applies:
+The page is parsed with an HTML parser (`<script>` elements only; comments are ignored) and scored as Mozilla Observatory does. A script is external when its registrable domain differs from the page's, and a protocol-relative URL (`//host/x.js`) is never counted as secure. The result depends on the scripts:
 
-- **-5 points**: External scripts without SRI
-- **+5 points**: All external scripts have SRI
+- **+5 points**: SRI is used and external scripts are loaded securely (only granted from a score of 90)
+- **-5 points**: external scripts over HTTPS without SRI
+- **-20 points**: SRI is used but an external script is not loaded over HTTPS
+- **-50 points**: external scripts without SRI and not loaded over HTTPS
 
-**Note:** HEAD requests are faster but skip SRI analysis. Use GET (the default) for complete security assessment.
+sscheck also reads `<meta http-equiv="Content-Security-Policy">` and `<meta name="referrer">` from the same HTML and scores them with the headers, as Observatory does (`frame-ancestors`, `report-uri` and `sandbox` are ignored in a meta CSP).
 
 ## Interactive Mode
 

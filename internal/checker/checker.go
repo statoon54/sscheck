@@ -162,8 +162,16 @@ const maxBodyBytes = 2 << 20
 // application/xhtml+xml), reading at most maxBodyBytes. Any other content type
 // returns "" without reading the body; bytes past the cap are not read.
 func readHTML(resp *http.Response) string {
-	mediaType, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-	if err != nil || (mediaType != "text/html" && mediaType != "application/xhtml+xml") {
+	contentType := resp.Header.Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		// Malformed parameters ("text/html; charset"): the page is still HTML.
+		mediaType = strings.ToLower(strings.TrimSpace(contentType))
+		if i := strings.IndexByte(mediaType, ';'); i >= 0 {
+			mediaType = strings.TrimSpace(mediaType[:i])
+		}
+	}
+	if mediaType != "text/html" && mediaType != "application/xhtml+xml" {
 		return ""
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
@@ -201,7 +209,7 @@ func (c *Checker) doRequest(target, method string) (*http.Response, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid target URL: %w", err)
 	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+	if parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS {
 		return nil, fmt.Errorf(
 			"unsupported scheme %q: only http and https are allowed",
 			parsed.Scheme,
@@ -441,7 +449,7 @@ func (c *Checker) Check(target string) *Result {
 // case-insensitively and written in lower case ("Https://x" → "https://x").
 func NormalizeURL(target string) string {
 	if scheme, rest, ok := strings.Cut(target, "://"); ok {
-		if s := strings.ToLower(scheme); s == "http" || s == "https" {
+		if s := strings.ToLower(scheme); s == schemeHTTP || s == schemeHTTPS {
 			return s + "://" + rest
 		}
 	}

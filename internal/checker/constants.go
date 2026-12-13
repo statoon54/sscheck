@@ -5,6 +5,9 @@ const (
 	severityWarning    = "warning"
 	severityError      = "error"
 
+	schemeHTTP  = "http"
+	schemeHTTPS = "https"
+
 	methodGet  = "GET"
 	methodHead = "HEAD"
 

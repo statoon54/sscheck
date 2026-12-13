@@ -2,24 +2,16 @@ package checker
 
 import (
 	"fmt"
-	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
-)
-
-var (
-	// scriptRegex matches script tags with src attribute
-	scriptRegex = regexp.MustCompile("(?i)<script[^>]*\\ssrc=[\"']([^\"']+)[\"'][^>]*>")
-	// integrityRegex matches integrity attribute in script tags
-	integrityRegex = regexp.MustCompile("(?i)\\sintegrity=[\"'][^\"']+[\"']")
 )
 
 // applyObservatoryScoring applies Mozilla Observatory scoring based on already collected data
 func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	result.ScoreRules = []ScoreRule{} // Initialize
 	sc := &scorer{result: result}
+	page := parseHTML(htmlContent) // parsed once for SRI and the policy meta tags
 
 	// CSP scoring
 	cspHeader := getHeaderByName(result.PresentHeaders, headerContentSecurityPolicy)
@@ -27,7 +19,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	if cspHeader != nil {
 		cspValue = cspHeader.Value
 	}
-	sc.add(cspRule(cspValue, cspReportOnly, isHTTPS))
+	sc.add(cspRule(cspValue, cspReportOnly, page.cspMetas, isHTTPS))
 
 	// Cookie scoring: one result per site, as Observatory's cookies test
 	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
@@ -49,11 +41,13 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 		}
 	}
 
-	// Referrer-Policy scoring (not implemented scores 0)
+	// Referrer-Policy scoring (not implemented scores 0); the meta tag counts too
+	refValue := ""
 	if refHeader := getHeaderByName(result.PresentHeaders, headerReferrerPolicy); refHeader != nil {
-		if id := referrerRule(refHeader.Value); id != "" {
-			sc.add(id)
-		}
+		refValue = refHeader.Value
+	}
+	if id := referrerRule(refValue, page.referrerMeta); id != "" {
+		sc.add(id)
 	}
 
 	// HSTS scoring: one result per site, as Observatory's strict-transport-security test
@@ -79,22 +73,10 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	xfoValue := joinedHeaderValue(result, "X-Frame-Options")
 	sc.add(xfoRule(xfoValue, cspHasFrameAncestors(cspValue)))
 
-	// Subresource Integrity (SRI) scoring
-	// Only available with GET requests that return HTML content
-	if htmlContent != "" {
-		// Parse HTML to find external scripts
-		externalScripts, scriptsWithSRI := analyzeScriptTags(htmlContent, result.EffectiveURL)
-		if externalScripts > 0 {
-			if scriptsWithSRI == externalScripts {
-				// All external scripts have SRI (bonus - applied only if score >= 90)
-				sc.add("sri-implemented-and-external-scripts-loaded-securely")
-			} else {
-				// Some external scripts without SRI
-				sc.add("sri-not-implemented-but-external-scripts-loaded-securely")
-			}
-		}
+	// Subresource Integrity: needs the page body, so only with GET on an HTML response
+	if id := sriRule(page, result.EffectiveURL); id != "" {
+		sc.add(id)
 	}
-	// Note: HEAD requests cannot assess SRI (HTML parsing required)
 
 	// Cross-Origin-Resource-Policy scoring
 	corpValue := ""
@@ -189,65 +171,6 @@ func getHeaderByName(headers []HeaderInfo, name string) *HeaderInfo {
 	return nil
 }
 
-// analyzeScriptTags parses HTML to find external script tags and checks for SRI
-func analyzeScriptTags(htmlContent, baseURL string) (externalScripts, scriptsWithSRI int) {
-	matches := scriptRegex.FindAllStringSubmatch(htmlContent, -1)
-
-	for _, match := range matches {
-		if len(match) < 2 {
-			continue
-		}
-
-		src := match[1]
-
-		// Check if it's an external script (not relative path or data: URI)
-		if isExternalScript(src, baseURL) {
-			externalScripts++
-
-			// Check if the full script tag contains integrity attribute
-			fullTag := match[0]
-			if integrityRegex.MatchString(fullTag) {
-				scriptsWithSRI++
-			}
-		}
-	}
-
-	return externalScripts, scriptsWithSRI
-}
-
-// isExternalScript checks if a script src is external (different domain)
-func isExternalScript(src, baseURL string) bool {
-	// Data URIs are not external
-	if strings.HasPrefix(src, "data:") {
-		return false
-	}
-
-	// Relative paths are not external
-	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") &&
-		!strings.HasPrefix(src, "//") {
-		return false
-	}
-
-	// Protocol-relative URLs
-	if strings.HasPrefix(src, "//") {
-		src = "https:" + src
-	}
-
-	// Parse URLs to compare domains
-	baseURLParsed, err := url.Parse(baseURL)
-	if err != nil {
-		return true // Assume external if we can't parse
-	}
-
-	srcParsed, err := url.Parse(src)
-	if err != nil {
-		return true
-	}
-
-	// Compare hosts
-	return baseURLParsed.Host != srcParsed.Host
-}
-
 // Grade converts a numeric score to its Mozilla Observatory letter grade.
 func Grade(score int) string {
 	return scoreToGrade(score)
@@ -268,6 +191,9 @@ const (
 
 // cspDangerouslyBroad are the sources Observatory treats as allowing almost anything.
 var cspDangerouslyBroad = []string{"ftp:", "http:", "https:", "*", "http://*", "http://*.*", "https://*", "https://*.*"}
+
+// cspNotInMeta are the directives a meta tag cannot set.
+var cspNotInMeta = []string{"frame-ancestors", "report-uri", "sandbox"}
 
 // cspPassiveDirectives are the directives that only load passive content.
 var cspPassiveDirectives = []string{"img-src", "media-src"}
@@ -326,27 +252,43 @@ func parseCSPPolicies(csp string) (directives map[string]*[]string, duplicates, 
 }
 
 // cspRule returns the single Observatory rule ID for a Content-Security-Policy
-// header value and a Content-Security-Policy-Report-Only header value.
+// header value, the content of the page's CSP meta tags and a
+// Content-Security-Policy-Report-Only header value. Header and meta policies
+// are read together; frame-ancestors, report-uri and sandbox in a meta tag
+// are ignored, and a page whose header and meta policies are all empty is
+// not implemented (or reporting only).
 // Follows mdn-http-observatory v1.7.2 src/analyzer/tests/csp.js: the first
 // match wins, in this order: header invalid, unsafe-inline, insecure scheme
 // (active, https sites only), unsafe-eval, insecure scheme (passive only),
 // unsafe-inline in style-src only, default-src 'none', no unsafe sources.
-func cspRule(csp, reportOnly string, https bool) string {
-	if strings.TrimSpace(csp) == "" {
+func cspRule(csp, reportOnly string, metas []string, https bool) string {
+	notImplemented := func() string {
 		if strings.TrimSpace(reportOnly) != "" {
 			return ruleCSPReportingOnly
 		}
 		return ruleCSPMissing
 	}
-	directives, duplicates, ok := parseCSPPolicies(csp)
+	if strings.TrimSpace(csp) == "" && len(metas) == 0 {
+		return notImplemented()
+	}
+	policies := slices.Clone(metas)
+	headerDirectives := map[string]*[]string{}
+	if strings.TrimSpace(csp) != "" {
+		policies = append([]string{csp}, policies...)
+		if parsed, _, ok := parseCSPPolicies(csp); ok {
+			headerDirectives = parsed
+		}
+	}
+	directives, duplicates, ok := parseCSPPolicies(strings.Join(policies, ", "))
 	if !ok {
 		return ruleCSPInvalid
 	}
-	if len(directives) == 0 {
-		if strings.TrimSpace(reportOnly) != "" {
-			return ruleCSPReportingOnly
-		}
-		return ruleCSPMissing
+	metaDirectives, _, _ := parseCSPPolicies(strings.Join(metas, ", "))
+	for _, name := range cspNotInMeta {
+		delete(metaDirectives, name)
+	}
+	if len(headerDirectives)+len(metaDirectives) == 0 {
+		return notImplemented()
 	}
 
 	// Like Observatory, a fallback shares the default-src list, so cleanups
@@ -513,9 +455,11 @@ func jsParseInt(s string) int {
 }
 
 // referrerRule returns the Observatory rule ID of the Referrer-Policy test
-// (referrer-policy.js v1.7.2): the last known policy of the comma-separated
-// value decides; "" means not implemented (score 0).
-func referrerRule(value string) string {
+// (referrer-policy.js v1.7.2) for the header value and the content of a
+// <meta name="referrer">: the last known policy of the comma-joined values
+// decides, so the meta tag wins; "" means not implemented (score 0).
+func referrerRule(header, meta string) string {
+	value := strings.Join(slices.DeleteFunc([]string{header, meta}, func(s string) bool { return s == "" }), ", ")
 	if strings.TrimSpace(value) == "" {
 		return ""
 	}

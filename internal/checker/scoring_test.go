@@ -276,12 +276,12 @@ func TestApplyObservatoryScoring(t *testing.T) {
 			if strings.Contains(tt.name, "External scripts without SRI") {
 				// HTML with external script without integrity
 				htmlContent = `<html><head>
-					<script src="https://cdn.example.com/script.js"></script>
+					<script src="https://cdn.other.net/script.js"></script>
 				</head></html>`
 			} else if strings.Contains(tt.name, "External scripts with SRI") {
 				// HTML with external script with integrity
 				htmlContent = `<html><head>
-					<script src="https://cdn.example.com/script.js" integrity="sha384-abc123"></script>
+					<script src="https://cdn.other.net/script.js" integrity="sha384-abc123"></script>
 				</head></html>`
 			}
 
@@ -424,176 +424,6 @@ func TestScoringIntegrationPoorSecurity(t *testing.T) {
 	if result.Grade == gradeAPlus || result.Grade == gradeA ||
 		result.Grade == gradeBPlus {
 		t.Errorf("Expected low grade for poor security, got %s", result.Grade)
-	}
-}
-
-// TestAnalyzeScriptTags tests the SRI script tag analysis
-func TestAnalyzeScriptTags(t *testing.T) {
-	tests := []struct {
-		name             string
-		htmlContent      string
-		baseURL          string
-		expectedExternal int
-		expectedWithSRI  int
-	}{
-		{
-			name:             "No scripts",
-			htmlContent:      "<html><body>Hello</body></html>",
-			baseURL:          "https://example.com",
-			expectedExternal: 0,
-			expectedWithSRI:  0,
-		},
-		{
-			name: "One external script without SRI",
-			htmlContent: `<html><head>
-				<script src="https://cdn.example.com/script.js"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 1,
-			expectedWithSRI:  0,
-		},
-		{
-			name: "One external script with SRI",
-			htmlContent: `<html><head>
-				<script src="https://cdn.example.com/script.js" integrity="sha384-abc123"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 1,
-			expectedWithSRI:  1,
-		},
-		{
-			name: "Multiple external scripts mixed SRI",
-			htmlContent: `<html><head>
-				<script src="https://cdn1.example.com/script1.js" integrity="sha384-abc"></script>
-				<script src="https://cdn2.example.com/script2.js"></script>
-				<script src="https://cdn3.example.com/script3.js" integrity="sha256-xyz"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 3,
-			expectedWithSRI:  2,
-		},
-		{
-			name: "Relative path scripts (not external)",
-			htmlContent: `<html><head>
-				<script src="/js/local.js"></script>
-				<script src="script.js"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 0,
-			expectedWithSRI:  0,
-		},
-		{
-			name: "Same domain script (not external)",
-			htmlContent: `<html><head>
-				<script src="https://example.com/script.js"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 0,
-			expectedWithSRI:  0,
-		},
-		{
-			name: "Data URI script (not external)",
-			htmlContent: `<html><head>
-				<script src="data:text/javascript,alert('hi')"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 0,
-			expectedWithSRI:  0,
-		},
-		{
-			name: "Protocol-relative URL",
-			htmlContent: `<html><head>
-				<script src="//cdn.example.com/script.js" integrity="sha384-test"></script>
-			</head></html>`,
-			baseURL:          "https://example.com",
-			expectedExternal: 1,
-			expectedWithSRI:  1,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			external, withSRI := analyzeScriptTags(tt.htmlContent, tt.baseURL)
-			if external != tt.expectedExternal {
-				t.Errorf(
-					"analyzeScriptTags() external = %d, want %d",
-					external,
-					tt.expectedExternal,
-				)
-			}
-			if withSRI != tt.expectedWithSRI {
-				t.Errorf("analyzeScriptTags() withSRI = %d, want %d", withSRI, tt.expectedWithSRI)
-			}
-		})
-	}
-}
-
-// TestIsExternalScript tests the external script detection
-func TestIsExternalScript(t *testing.T) {
-	tests := []struct {
-		name     string
-		src      string
-		baseURL  string
-		expected bool
-	}{
-		{
-			name:     "Different domain",
-			src:      "https://cdn.example.com/script.js",
-			baseURL:  "https://example.com",
-			expected: true,
-		},
-		{
-			name:     "Same domain",
-			src:      "https://example.com/script.js",
-			baseURL:  "https://example.com",
-			expected: false,
-		},
-		{
-			name:     "Relative path",
-			src:      "/js/script.js",
-			baseURL:  "https://example.com",
-			expected: false,
-		},
-		{
-			name:     "Relative path without slash",
-			src:      "script.js",
-			baseURL:  "https://example.com",
-			expected: false,
-		},
-		{
-			name:     "Data URI",
-			src:      "data:text/javascript,alert('hi')",
-			baseURL:  "https://example.com",
-			expected: false,
-		},
-		{
-			name:     "Protocol-relative different domain",
-			src:      "//cdn.example.com/script.js",
-			baseURL:  "https://example.com",
-			expected: true,
-		},
-		{
-			name:     "Protocol-relative same domain",
-			src:      "//example.com/script.js",
-			baseURL:  "https://example.com",
-			expected: false,
-		},
-		{
-			name:     "Different subdomain",
-			src:      "https://cdn.example.com/script.js",
-			baseURL:  "https://www.example.com",
-			expected: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := isExternalScript(tt.src, tt.baseURL)
-			if result != tt.expected {
-				t.Errorf("isExternalScript(%q, %q) = %v, want %v",
-					tt.src, tt.baseURL, result, tt.expected)
-			}
-		})
 	}
 }
 
@@ -755,7 +585,7 @@ func TestCSPRules(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := cspRule(tt.csp, tt.reportOnly, true); got != tt.want {
+			if got := cspRule(tt.csp, tt.reportOnly, nil, true); got != tt.want {
 				t.Errorf("cspRule(%q, %q) = %q, want %q", tt.csp, tt.reportOnly, got, tt.want)
 			}
 		})
@@ -764,10 +594,10 @@ func TestCSPRules(t *testing.T) {
 
 // TestCSPRuleHTTP checks that insecure schemes are only flagged on HTTPS sites
 func TestCSPRuleHTTP(t *testing.T) {
-	if got := cspRule("default-src 'self'; script-src http://x", "", false); got != "csp-implemented-with-no-unsafe" {
+	if got := cspRule("default-src 'self'; script-src http://x", "", nil, false); got != "csp-implemented-with-no-unsafe" {
 		t.Errorf("active http: on HTTP site = %q", got)
 	}
-	if got := cspRule("default-src 'self'; img-src http:", "", false); got != "csp-implemented-with-no-unsafe" {
+	if got := cspRule("default-src 'self'; img-src http:", "", nil, false); got != "csp-implemented-with-no-unsafe" {
 		t.Errorf("passive http: on HTTP site = %q", got)
 	}
 }
@@ -971,7 +801,7 @@ func TestXFODuplicatedAllHeaders(t *testing.T) {
 }
 
 func TestRuleFunctions(t *testing.T) {
-	if got := referrerRule("no-referrer, bogus"); got != "referrer-policy-private" {
+	if got := referrerRule("no-referrer, bogus", ""); got != "referrer-policy-private" {
 		t.Errorf("referrerRule = %s", got)
 	}
 	if got := xfoRule("ALLOW-FROM https://a.example", false); got != "x-frame-options-allow-from-origin" {

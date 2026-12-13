@@ -163,7 +163,7 @@ func registerFlags(cmd *cobra.Command) {
 	cmd.Flags().
 		BoolVarP(&showDeprecated, "deprecated", "k", false, "Display deprecated headers")
 	cmd.Flags().
-		BoolVar(&showCookies, "cookies", false, "Analyze cookies for security issues (use -m GET)")
+		BoolVar(&showCookies, "cookies", false, "Analyze cookies for security issues (cookies are scored in every scan)")
 	cmd.Flags().
 		BoolVar(&showCORS, "cors", false, "Analyze CORS configuration (typically on APIs)")
 	cmd.Flags().StringVar(&proxyURL, "proxy", "", "Set a proxy (e.g., http://127.0.0.1:8080)")

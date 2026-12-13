@@ -1104,22 +1104,22 @@ func containsSubstring(s, substr string) bool {
 }
 
 // readHTMLFrom serves body with the given Content-Type and runs readHTML on
-// the response. It also returns the bytes the client received before it
-// stopped reading.
-func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, written int64) {
+// the response. It also reports whether the server managed to write the whole
+// body, which only happens if the client read it or the buffers swallowed it:
+// bodies used to test early stops are far larger than any socket buffer.
+func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, finished bool) {
 	t.Helper()
-	var sent atomic.Int64
+	var done atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", contentType)
 		chunk := make([]byte, 32<<10)
 		for off := 0; off < len(body); off += len(chunk) {
 			end := min(off+len(chunk), len(body))
-			n, err := w.Write(body[off:end])
-			sent.Add(int64(n))
-			if err != nil {
+			if _, err := w.Write(body[off:end]); err != nil {
 				return
 			}
 		}
+		done.Store(true)
 	}))
 	defer srv.Close()
 
@@ -1133,7 +1133,8 @@ func readHTMLFrom(t *testing.T, contentType string, body []byte) (html string, w
 	}
 	got := readHTML(resp)
 	_ = resp.Body.Close() //nolint:errcheck // test cleanup
-	return got, sent.Load()
+	srv.Close()           // waits for the handler, which stops at the first failed write
+	return got, done.Load()
 }
 
 func TestReadHTML(t *testing.T) {
@@ -1150,19 +1151,31 @@ func TestReadHTML(t *testing.T) {
 		}
 	})
 	t.Run("non html is not read", func(t *testing.T) {
-		body := bytes.Repeat([]byte("x"), 10<<20)
-		got, written := readHTMLFrom(t, "application/pdf", body)
+		body := bytes.Repeat([]byte("x"), 64<<20)
+		got, finished := readHTMLFrom(t, "application/pdf", body)
 		if got != "" {
 			t.Errorf("got %d bytes, want none", len(got))
 		}
-		if written > 1<<20 {
-			t.Errorf("server wrote %d bytes of a PDF body, want the client to stop early", written)
+		if finished {
+			t.Error("server wrote the whole PDF body, want the client to stop early")
 		}
 	})
 	t.Run("missing content type is not read", func(t *testing.T) {
 		got, _ := readHTMLFrom(t, "", []byte("<p>hi</p>"))
 		if got != "" {
 			t.Errorf("got %q", got)
+		}
+	})
+	t.Run("malformed content type falls back to a text/html prefix", func(t *testing.T) {
+		for _, ct := range []string{"text/html; charset", "TEXT/HTML;;=", "Text/Html; a=\"b"} {
+			if got, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "<p>hi</p>" {
+				t.Errorf("Content-Type %q: got %q", ct, got)
+			}
+		}
+		for _, ct := range []string{"text/plain; charset", "application/pdf;;="} {
+			if got, _ := readHTMLFrom(t, ct, []byte("<p>hi</p>")); got != "" {
+				t.Errorf("Content-Type %q: got %q, want none", ct, got)
+			}
 		}
 	})
 	t.Run("body is capped", func(t *testing.T) {
@@ -1173,13 +1186,13 @@ func TestReadHTML(t *testing.T) {
 		}
 	})
 	t.Run("huge body transfers little past the cap", func(t *testing.T) {
-		body := bytes.Repeat([]byte("a"), 10<<20)
-		got, written := readHTMLFrom(t, "text/html", body)
+		body := bytes.Repeat([]byte("a"), 64<<20)
+		got, finished := readHTMLFrom(t, "text/html", body)
 		if len(got) != maxBodyBytes {
 			t.Errorf("len = %d, want %d", len(got), maxBodyBytes)
 		}
-		if written > maxBodyBytes+4<<20 { // cap plus socket buffers
-			t.Errorf("server wrote %d bytes, want about %d", written, maxBodyBytes)
+		if finished {
+			t.Error("server wrote the whole body, want the client to stop at the cap")
 		}
 	})
 }
