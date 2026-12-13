@@ -36,7 +36,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 	if hstsPresent {
 		hstsValue = hstsHeader.Value
 	}
-	if id := cookieRule(result.Cookies, (hstsPasses(hstsValue, hstsPresent, isHTTPS) && !result.certInvalid) || result.preloaded); id != "" {
+	if id := cookieRule(result.Cookies, hstsProtectsCookies(result, isHTTPS)); id != "" {
 		sc.add(id)
 	}
 
@@ -393,6 +393,17 @@ func cspRule(csp, reportOnly string, metas []string, https bool) string {
 func hasPreloadDirectives(value string) bool {
 	value = strings.ToLower(value)
 	return strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains")
+}
+
+// hstsProtectsCookies reports whether the site's cookies count as "protected
+// by HSTS" in Observatory's cookies test: a passing HSTS header over a trusted
+// certificate, or the preload list. result.PresentHeaders must be filled.
+func hstsProtectsCookies(result *Result, isHTTPS bool) bool {
+	value, present := "", false
+	if h := getHeaderByName(result.PresentHeaders, headerStrictTransportSecurity); h != nil {
+		value, present = h.Value, true
+	}
+	return (hstsPasses(value, present, isHTTPS) && !result.certInvalid) || result.preloaded
 }
 
 // hstsPasses reports whether the site has an HSTS policy lasting at least six

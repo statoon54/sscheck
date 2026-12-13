@@ -532,8 +532,7 @@ func (c *Checker) Check(target string) *Result {
 	// Like Observatory, the cookies of every response of the chain count, but
 	// only the final response's raw lines are checked for an invalid SameSite.
 	recordCookies(resp)
-	hasHSTS := getHeaderValue(resp.Header, headerStrictTransportSecurity) != ""
-	result.Cookies = analyzeCookies(jar.all(), isHTTPS, hasHSTS)
+	result.Cookies = analyzeCookies(jar.all(), isHTTPS, hstsProtectsCookies(result, isHTTPS))
 	markInvalidSameSite(result.Cookies, resp.Header.Values("Set-Cookie"))
 
 	// Analyze CORS
@@ -876,8 +875,9 @@ func analyzeXFrameOptions(value string) []string {
 	return issues
 }
 
-// analyzeCookies analyzes cookies for security issues
-func analyzeCookies(cookies []*http.Cookie, isHTTPS, hasHSTS bool) []CookieInfo {
+// analyzeCookies analyzes cookies for security issues; protectedByHSTS is the
+// condition the score uses (hstsProtectsCookies).
+func analyzeCookies(cookies []*http.Cookie, isHTTPS, protectedByHSTS bool) []CookieInfo {
 	var result []CookieInfo
 
 	for _, cookie := range cookies {
@@ -896,7 +896,7 @@ func analyzeCookies(cookies []*http.Cookie, isHTTPS, hasHSTS bool) []CookieInfo 
 		// Secure flag checks
 		if !cookie.Secure {
 			if isHTTPS {
-				if hasHSTS {
+				if protectedByHSTS {
 					info.Issues = append(info.Issues, "missing Secure flag (protected by HSTS)")
 				} else {
 					info.Issues = append(info.Issues, "missing Secure flag on HTTPS site")

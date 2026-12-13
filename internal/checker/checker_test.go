@@ -1332,3 +1332,44 @@ func TestCookiesAcrossRedirects(t *testing.T) {
 		}
 	})
 }
+
+// The cookie issue says "protected by HSTS" only when the score does.
+func TestCookieHSTSTextFollowsTheScore(t *testing.T) {
+	tests := []struct {
+		name, hsts string
+		protected  bool
+	}{
+		{"six months or more", "max-age=31536000", true},
+		{"too short", "max-age=300", false},
+		{"invalid", "max-age=31536000, max-age=1", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Strict-Transport-Security", tt.hsts)
+				w.Header().Set("Set-Cookie", "pref=1")
+			}))
+			s.Config.ErrorLog = log.New(io.Discard, "", 0)
+			defer s.Close()
+			r := New(&Options{Timeout: 5, Method: methodGet, DisableSSL: true, ShowCookies: true}).Check(s.URL)
+			if len(r.Cookies) != 1 {
+				t.Fatalf("cookies %+v", r.Cookies)
+			}
+			text := strings.Join(r.Cookies[0].Issues, "|")
+			scored := ruleByID(r, "cookies-without-secure-flag-but-protected-by-hsts") != nil
+			if strings.Contains(text, "protected by HSTS") != tt.protected || scored != tt.protected {
+				t.Errorf("issues %q, protected rule %v, want %v", text, scored, tt.protected)
+			}
+		})
+	}
+
+	// An untrusted certificate: not protected, in the text as in the score.
+	s, _ := untrustedServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		w.Header().Set("Set-Cookie", "pref=1")
+	})
+	r := New(&Options{Timeout: 5, Method: methodGet, ShowCookies: true}).Check(s.URL)
+	if len(r.Cookies) != 1 || strings.Contains(strings.Join(r.Cookies[0].Issues, "|"), "protected by HSTS") {
+		t.Errorf("cookies %+v", r.Cookies)
+	}
+}
