@@ -347,3 +347,9 @@ resNoMatch: No site matches the filter.
 resShown:
   message: "{shown, number} of {total, plural, one {# site} other {# sites}}"
   description: How many sites the filtered table shows, out of all scanned.
+resShowAll:
+  message: "Show all"
+  description: "Button under a header's cut value: shows it whole."
+resShowLess:
+  message: "Show less"
+  description: "Button under a header's whole value: cuts it again."

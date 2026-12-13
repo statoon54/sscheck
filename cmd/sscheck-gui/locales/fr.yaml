@@ -327,3 +327,5 @@ resFilterAll: Toutes
 resFilterErrors: Erreurs
 resNoMatch: Aucun site ne correspond au filtre.
 resShown: "{shown, number} sur {total, plural, one {# site} other {# sites}}"
+resShowAll: "Afficher tout"
+resShowLess: "Réduire"

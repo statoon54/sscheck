@@ -544,6 +544,8 @@ const (
 	textResFilterAll
 	textResFilterErrors
 	textResNoMatch
+	textResShowAll
+	textResShowLess
 	numTexts
 )
 
@@ -655,10 +657,12 @@ var keyOfText = [numTexts]string{
 	"resFilterAll",
 	"resFilterErrors",
 	"resNoMatch",
+	"resShowAll",
+	"resShowLess",
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsDisable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.Show allShow less",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 48, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 24,
@@ -666,11 +670,11 @@ var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRes
 		25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6, 5, 5, 7,
 		5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11, 4, 6, 10,
 		8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9, 15, 18, 29,
-		19, 16, 5, 16, 15, 11, 3, 6, 27,
+		19, 16, 5, 16, 15, 11, 3, 6, 27, 8, 9,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsDésactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.Afficher toutRéduire",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 56, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 32,
@@ -678,7 +682,7 @@ var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRé
 		14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6, 5, 4, 9,
 		6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11, 5, 6, 11,
 		8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13, 23, 22, 39,
-		18, 17, 6, 17, 20, 14, 6, 7, 35,
+		18, 17, 6, 17, 20, 14, 6, 7, 35, 13, 8,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -2958,6 +2962,24 @@ func (msgs Messages) ResShown(shown int, total int) string {
 		}
 	}
 }
+
+// ResShowAll says "Show all"
+// in the language the app shows under cx.
+//
+// Button under a header's cut value: shows it whole.
+func ResShowAll(cx *core.Scope) string { return textFor(cx, textResShowAll) }
+
+// ResShowAll is the package's ResShowAll in the language of msgs.
+func (msgs Messages) ResShowAll() string { return msgs.text(textResShowAll) }
+
+// ResShowLess says "Show less"
+// in the language the app shows under cx.
+//
+// Button under a header's whole value: cuts it again.
+func ResShowLess(cx *core.Scope) string { return textFor(cx, textResShowLess) }
+
+// ResShowLess is the package's ResShowLess in the language of msgs.
+func (msgs Messages) ResShowLess() string { return msgs.text(textResShowLess) }
 
 // dated is lang with the hour cycle the user set, which times take.
 func (msgs Messages) dated(lang string) string {

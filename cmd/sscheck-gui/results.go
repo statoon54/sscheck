@@ -17,8 +17,21 @@ import (
 	"github.com/statoon54/sscheck/internal/report"
 )
 
-// detailWidth is the detail panel's width.
-const detailWidth = 330
+// The detail panel takes detailShare percent of the results area, between
+// minDetailWidth and maxDetailWidth points.
+const (
+	detailShare    = 40
+	minDetailWidth = 340
+	maxDetailWidth = 520
+)
+
+// collapsedLines is how many lines of a header's value show before "Show
+// all"; longValue is the length from which a value is taken to need it (a
+// line holds some 40 characters of the panel's monospace caption).
+const (
+	collapsedLines = 3
+	longValue      = 100
+)
 
 // Widths of the results table's columns. Status, Score, Grade and Missing
 // fit their titles beside their sort buttons, at least their minimum here;
@@ -201,8 +214,8 @@ func (sc ResultsScreen) Render(cx *core.Scope) core.Node {
 		Children: []core.Node{empty, filters, table, noMatch, average(cx, s)}}
 	detail := core.View{TestID: "detail", LabelFunc: func() string { return locales.ResDetailLabel(cx) },
 		StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(detailWidth), FlexShrink: core.NoShrink, CornerRadius: 6,
-				Background: themeColor(cx, "inset"), Overflow: core.Hidden}
+			return core.Style{Width: core.Pct(detailShare), MinWidth: core.Pt(minDetailWidth), MaxWidth: core.Pt(maxDetailWidth),
+				FlexShrink: core.NoShrink, CornerRadius: 6, Background: themeColor(cx, "inset"), Overflow: core.Hidden}
 		},
 		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 			if r := resultAt(s, s.Row.Get()); r != nil {
@@ -458,133 +471,362 @@ func chip(cx *core.Scope, text, grade string) core.Node {
 	}
 }
 
-// detailOf is the panel of one site: who it is, its grade and what the
-// scan found, each family of findings in its section.
+// detailOf is the panel of one site: who it is, its grade, then what the
+// scan found, each family of findings in its own section of cards. The
+// identity stays at the top while the findings scroll.
 func detailOf(cx *core.Scope, s *State, r *checker.Result) core.Node {
 	colors := ui.ColorsOf(cx)
-	body := func(text string, color func() core.Color) core.Node {
-		return core.Text{Content: text, StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: color()}) }}
-	}
-	text := func(s string) core.Node { return body(s, colors.Text) }
-	muted := func(s string) core.Node { return body(s, colors.Muted) }
-	tone := func(name string) func() core.Color { return func() core.Color { return themeColor(cx, name) } }
+	rows := rowBuilder{cx: cx}
 
-	kids := []core.Node{
-		core.Text{Content: r.Target, StyleFunc: func() core.Style {
+	title := core.Text{TestID: "detail-title", Content: r.Target, Selectable: core.SelectableOn,
+		StyleFunc: func() core.Style {
 			return ui.TypeTitle.Merge(core.Style{Color: colors.Text(), FontFamily: core.FontMonospace})
-		}},
-	}
+		}}
 	if r.Error != "" {
-		kids = append(kids, body(r.Error, tone("err")))
-		return panel(kids)
+		return detailPanel(cx, []core.Node{title}, []core.Node{errorCard(cx, r.Error)})
 	}
 	bg, fg := gradeTones(r.Grade)
-	kids = append(kids,
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+	head := []core.Node{
+		title,
+		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)}, Children: []core.Node{
 			siteLink(cx, s, "detail-link", siteURL(r), siteURL(r)),
-			muted(locales.ResStatus(cx, strconv.Itoa(r.StatusCode))),
+			rows.caption(locales.ResStatus(cx, strconv.Itoa(r.StatusCode))),
 		}},
 		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12}, Children: []core.Node{
 			core.View{StyleFunc: func() core.Style {
 				return core.Style{Padding: core.Symmetric(4, 16), CornerRadius: 12, Background: themeColor(cx, bg)}
-			}, Children: []core.Node{core.Text{Content: r.Grade, StyleFunc: func() core.Style {
+			}, Children: []core.Node{core.Text{TestID: "detail-grade", Content: r.Grade, StyleFunc: func() core.Style {
 				return ui.TypeHeading.Merge(core.Style{Color: themeColor(cx, fg), FontWeight: ui.Bold})
 			}}}},
-			muted(locales.ResPoints(cx, r.Score)),
+			rows.caption(locales.ResPoints(cx, r.Score)),
 		}},
-	)
-
-	headers := func(list []checker.HeaderInfo, withValue bool) []core.Node {
-		var out []core.Node
-		for _, h := range list {
-			line := h.Name
-			if withValue && h.Value != "" {
-				line += ": " + h.Value
-			}
-			out = append(out, text(line))
-			for _, issue := range h.Issues {
-				out = append(out, body("  "+issue, tone("warn")))
-			}
-		}
-		return out
 	}
-	kids = append(kids,
-		section(cx, locales.ResPresent(cx), headers(r.PresentHeaders, true)),
-		section(cx, locales.ResMissingTitle(cx), headers(r.MissingHeaders, false)))
 
-	var rules []core.Node
-	for _, sr := range r.ScoreRules {
-		sign, name := "+", "ok"
-		if sr.Modifier < 0 {
-			sign, name = "−", "err"
-		}
-		label := fmt.Sprintf("%s%d", sign, abs(sr.Modifier))
-		desc := sr.Description
-		if !sr.Applied {
-			desc = locales.ResRuleNotApplied(cx, desc)
-			name = ""
-		}
-		color := colors.Muted
-		if name != "" {
-			color = tone(name)
-		}
-		rules = append(rules, core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
-			core.Text{Content: label, StyleFunc: func() core.Style {
-				return ui.TypeBody.Merge(core.Style{Color: color(), FontWeight: ui.Bold, Width: core.Pt(32)})
-			}},
-			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{text(desc)}},
-		}})
+	var sections []core.Node
+	add := func(id, title string, lines []core.Node) {
+		sections = append(sections, rows.section(id, title, lines, len(sections) == 0))
 	}
-	kids = append(kids, section(cx, locales.ResRules(cx), rules))
-
+	add("present", locales.ResPresent(cx), rows.headers(r.PresentHeaders, true))
+	add("missing", locales.ResMissingTitle(cx), rows.missing(r.MissingHeaders))
+	add("rules", locales.ResRules(cx), rows.rules(r.ScoreRules))
 	if len(r.InfoHeaders) > 0 {
-		kids = append(kids, section(cx, locales.ResInfo(cx), headers(r.InfoHeaders, true)))
+		add("info", locales.ResInfo(cx), rows.headers(r.InfoHeaders, true))
 	}
 	if len(r.CacheHeaders) > 0 {
-		kids = append(kids, section(cx, locales.ResCache(cx), headers(r.CacheHeaders, true)))
+		add("cache", locales.ResCache(cx), rows.headers(r.CacheHeaders, true))
 	}
 	if len(r.Cookies) > 0 {
 		var lines []core.Node
 		for _, c := range r.Cookies {
-			lines = append(lines, text(c.Name+" · "+cookieFlags(cx, &c)))
-			for _, issue := range c.Issues {
-				lines = append(lines, body("  "+issue, tone("warn")))
-			}
+			lines = append(lines, rows.entry(c.Name, cookieFlags(cx, &c), c.Issues, false))
 		}
-		kids = append(kids, section(cx, locales.ResCookies(cx), lines))
+		add("cookies", locales.ResCookies(cx), lines)
 	}
 	if c := r.CORS; c != nil {
 		var lines []core.Node
-		add := func(msg string) { lines = append(lines, text(msg)) }
+		field := func(msg string) { lines = append(lines, rows.entryRow(rows.plain(msg), nil)) }
 		if c.AllowOrigin != "" {
-			add(locales.ResCORSOrigin(cx, c.AllowOrigin))
+			field(locales.ResCORSOrigin(cx, c.AllowOrigin))
 		}
 		if c.AllowMethods != "" {
-			add(locales.ResCORSMethods(cx, c.AllowMethods))
+			field(locales.ResCORSMethods(cx, c.AllowMethods))
 		}
 		if c.AllowHeaders != "" {
-			add(locales.ResCORSHeaders(cx, c.AllowHeaders))
+			field(locales.ResCORSHeaders(cx, c.AllowHeaders))
 		}
 		if c.AllowCredentials {
-			add(locales.ResCORSCredentials(cx))
+			field(locales.ResCORSCredentials(cx))
 		}
-		for _, issue := range c.Issues {
-			lines = append(lines, body(issue, tone("warn")))
+		if len(c.Issues) > 0 {
+			lines = append(lines, rows.entryRow(nil, c.Issues))
 		}
-		kids = append(kids, section(cx, locales.ResCORS(cx), lines))
+		add("cors", locales.ResCORS(cx), lines)
 	}
 	if d := r.Redirection; d != nil {
 		https := locales.ResRedirNoHTTPS(cx)
 		if d.IsHTTPS {
 			https = locales.ResRedirHTTPS(cx)
 		}
-		lines := []core.Node{text(locales.ResRedirLine(cx, d.FromURL, d.ToURL, d.HopsCount)), muted(https)}
-		for _, issue := range d.Issues {
-			lines = append(lines, body(issue, tone("warn")))
-		}
-		kids = append(kids, section(cx, locales.ResRedirection(cx), lines))
+		lines := []core.Node{rows.entryRow(core.View{Style: core.Style{Gap: 2}, Children: []core.Node{
+			rows.plain(locales.ResRedirLine(cx, d.FromURL, d.ToURL, d.HopsCount)), rows.caption(https)}}, d.Issues)}
+		add("redirection", locales.ResRedirection(cx), lines)
 	}
-	return panel(kids)
+	return detailPanel(cx, head, sections)
+}
+
+// detailPanel is the detail: head, fixed at the top above a divider, then
+// body, which scrolls under its padding with the scroll bar at the panel's
+// edge.
+func detailPanel(cx *core.Scope, head, body []core.Node) core.Node {
+	return core.View{Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)}, Children: []core.Node{
+		core.View{StyleFunc: func() core.Style {
+			return core.Style{Gap: 8, Padding: core.All(16), FlexShrink: core.NoShrink,
+				Borders: core.Edges{Bottom: 1}, BorderColor: themeColor(cx, "line")}
+		}, Children: head},
+		core.Scroll{TestID: "detail-scroll", Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1)}, Children: []core.Node{
+			core.View{Style: core.Style{Gap: 14, Padding: core.All(16)}, Children: body},
+		}},
+	}}
+}
+
+// errorCard shows a failed site's error whole, in the error's colors.
+func errorCard(cx *core.Scope, msg string) core.Node {
+	return core.View{TestID: "detail-error", StyleFunc: func() core.Style {
+		return core.Style{Direction: core.Row, Gap: 8, Padding: core.All(12), CornerRadius: 6,
+			Background: themeColor(cx, "errbg"), Borders: core.Edges{Top: 1, Right: 1, Bottom: 1, Left: 1}, BorderColor: themeColor(cx, "err")}
+	}, Children: []core.Node{
+		core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Top: 1}},
+			Children: []core.Node{ui.Icon(lucide.CircleX, 16, func() core.Color { return themeColor(cx, "err") })}},
+		core.Text{Content: msg, Selectable: core.SelectableOn, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: themeColor(cx, "err")}) }},
+	}}
+}
+
+// rowBuilder makes the detail's rows; n numbers the header entries, which
+// the tests' IDs follow.
+type rowBuilder struct {
+	cx *core.Scope
+	n  int
+}
+
+func (b *rowBuilder) tone(name string) func() core.Color {
+	return func() core.Color { return themeColor(b.cx, name) }
+}
+
+// text is a wrapping text in color: body size, or caption and monospace as
+// extra says.
+func (b *rowBuilder) text(content string, color func() core.Color, small, mono bool) core.Text {
+	return core.Text{Content: content, Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+		StyleFunc: func() core.Style {
+			base := ui.TypeBody
+			if small {
+				base = ui.TypeCaption
+			}
+			st := base.Merge(core.Style{Color: color()})
+			if mono {
+				st.FontFamily = core.FontMonospace
+			}
+			return st
+		}}
+}
+
+func (b *rowBuilder) plain(s string) core.Node {
+	return b.text(s, ui.ColorsOf(b.cx).Text, false, false)
+}
+
+func (b *rowBuilder) caption(s string) core.Node {
+	return b.text(s, ui.ColorsOf(b.cx).Muted, false, false)
+}
+
+// section is a titled group: its caption, in small capitals with the count
+// of its lines, over a card whose lines are separated by thin rules. A
+// section that is not the first has a rule above it.
+func (b *rowBuilder) section(id, title string, lines []core.Node, first bool) core.Node {
+	cx := b.cx
+	colors := ui.ColorsOf(cx)
+	count := len(lines)
+	if count == 0 {
+		lines = []core.Node{core.View{Style: core.Style{Padding: core.Symmetric(8, 10)},
+			Children: []core.Node{b.caption(locales.ResNone(cx))}}}
+	}
+	head := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+		core.Text{TestID: "detail-section-" + id + "-title", Content: title, Role: core.RoleHeader,
+			StyleFunc: func() core.Style {
+				return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold,
+					TextTransform: core.TextTransformUppercase, LetterSpacing: 0.6})
+			}},
+		core.View{StyleFunc: func() core.Style {
+			return core.Style{Padding: core.Symmetric(0, 7), CornerRadius: 8, Background: themeColor(cx, "line")}
+		}, Children: []core.Node{core.Text{TestID: "detail-section-" + id + "-count", Content: strconv.Itoa(count),
+			StyleFunc: func() core.Style {
+				return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold})
+			}}}},
+	}}
+	cards := make([]core.Node, len(lines))
+	for i, l := range lines {
+		cards[i] = core.View{StyleFunc: func() core.Style {
+			st := core.Style{Padding: core.Symmetric(8, 10), BorderColor: themeColor(cx, "line")}
+			if i > 0 {
+				st.Borders = core.Edges{Top: 1}
+			}
+			return st
+		}, Children: []core.Node{l}}
+	}
+	card := core.View{TestID: "detail-section-" + id, StyleFunc: func() core.Style {
+		return core.Style{CornerRadius: 6, Overflow: core.Hidden, Background: themeColor(cx, "bg"),
+			Borders: core.Edges{Top: 1, Right: 1, Bottom: 1, Left: 1}, BorderColor: themeColor(cx, "line")}
+	}, Children: cards}
+	return core.View{StyleFunc: func() core.Style {
+		st := core.Style{Gap: 8}
+		if !first {
+			st.Borders = core.Edges{Top: 1}
+			st.BorderColor = themeColor(cx, "line")
+			st.Padding = core.Edges{Top: 14}
+		}
+		return st
+	}, Children: []core.Node{head, card}}
+}
+
+// headers are the entries of the headers list: name, value and issues.
+func (b *rowBuilder) headers(list []checker.HeaderInfo, withValue bool) []core.Node {
+	var out []core.Node
+	for _, h := range list {
+		value := ""
+		if withValue {
+			value = h.Value
+		}
+		out = append(out, b.entry(h.Name, value, h.Issues, true))
+	}
+	return out
+}
+
+// entry is a header's row: its name on a line of its own, with a check or,
+// when it has issues, a warning; the value under it in monospace, cut to
+// collapsedLines with a toggle when long, whole in the tooltip; then each
+// issue on its own line.
+func (b *rowBuilder) entry(name, value string, issues []string, mono bool) core.Node {
+	cx := b.cx
+	colors := ui.ColorsOf(cx)
+	i := b.n
+	b.n++
+	icon, tint := lucide.CircleCheck, b.tone("ok")
+	if len(issues) > 0 {
+		icon, tint = lucide.TriangleAlert, b.tone("warn")
+	}
+	nameRow := core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+		ui.Icon(icon, 14, tint),
+		core.Text{TestID: fmt.Sprintf("detail-header-%d", i), Content: name, Selectable: core.SelectableOn,
+			Style: core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+			StyleFunc: func() core.Style {
+				return ui.TypeBody.Merge(core.Style{Color: colors.Text(), FontWeight: ui.Semibold})
+			}},
+	}}
+	kids := []core.Node{nameRow}
+	var tip []core.Node
+	if value != "" {
+		expanded := core.NewSignal(cx, false)
+		long := len(value) > longValue
+		style := core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+		if mono {
+			style.FontFamily = core.FontMonospace
+		}
+		kids = append(kids, core.Dynamic(func(cx *core.Scope) core.Node {
+			lines := collapsedLines
+			if expanded.Get() {
+				lines = 0
+			}
+			return core.Text{TestID: fmt.Sprintf("detail-value-%d", i), Content: value, MaxLines: lines, Selectable: core.SelectableOn,
+				Style: style, StyleFunc: func() core.Style {
+					return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()})
+				}}
+		}))
+		if long {
+			kids = append(kids, core.View{TestID: fmt.Sprintf("detail-more-%d", i), Role: core.RoleButton,
+				Focusable: func() bool { return true },
+				LabelFunc: func() string {
+					if expanded.Get() {
+						return locales.ResShowLess(cx)
+					}
+					return locales.ResShowAll(cx)
+				},
+				OnPress: func(core.PressEvent) { expanded.Update(func(v bool) bool { return !v }) },
+				Style:   core.Style{AlignSelf: core.AlignStart, CornerRadius: 4}.Merge(pointer),
+				Children: []core.Node{core.Text{ContentFunc: func() string {
+					if expanded.Get() {
+						return locales.ResShowLess(cx)
+					}
+					return locales.ResShowAll(cx)
+				}, StyleFunc: func() core.Style {
+					return ui.TypeCaption.Merge(core.Style{Color: colors.Accent(), FontWeight: ui.Semibold})
+				}}}})
+		}
+		tip = append(tip, valueTooltip(cx, value))
+	}
+	return b.entryRow(core.View{Style: core.Style{Gap: 3}, Children: kids}, issues, tip...)
+}
+
+// entryRow is a row of content over its issues, each on a line of its own
+// with a warning icon, the row's tooltip being tip when there is one.
+func (b *rowBuilder) entryRow(content core.Node, issues []string, tip ...core.Node) core.Node {
+	kids := []core.Node{}
+	if content != nil {
+		kids = append(kids, content)
+	}
+	for _, issue := range issues {
+		kids = append(kids, core.View{Style: core.Style{Direction: core.Row, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{FlexShrink: core.NoShrink, Padding: core.Edges{Top: 2}},
+				Children: []core.Node{ui.Icon(lucide.TriangleAlert, 12, b.tone("warn"))}},
+			b.text(issue, b.tone("warn"), true, false),
+		}})
+	}
+	v := core.View{Style: core.Style{Gap: 4}, Children: kids}
+	if len(tip) > 0 {
+		v.Tooltip = tip[0]
+	}
+	return v
+}
+
+// valueTooltip shows a value whole.
+func valueTooltip(cx *core.Scope, value string) core.Node {
+	colors := ui.ColorsOf(cx)
+	return core.View{Style: core.Style{CornerRadius: 4, Padding: core.Symmetric(4, 8), MaxWidth: core.Pt(420)},
+		StyleFunc: func() core.Style { return core.Style{Background: colors.Text()} },
+		Children: []core.Node{core.Text{Content: value, StyleFunc: func() core.Style {
+			return ui.TypeCaption.Merge(core.Style{Color: colors.Background(), FontFamily: core.FontMonospace})
+		}}}}
+}
+
+// missing are the rows of the headers the site lacks: a cross and the name.
+func (b *rowBuilder) missing(list []checker.HeaderInfo) []core.Node {
+	colors := ui.ColorsOf(b.cx)
+	var out []core.Node
+	for _, h := range list {
+		out = append(out, core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			ui.Icon(lucide.CircleX, 14, b.tone("err")),
+			b.text(h.Name, colors.Text, false, true),
+		}})
+	}
+	return out
+}
+
+// rules are the rows of the score rules: a pill of the modifier, then the
+// rule, both muted when it did not apply.
+func (b *rowBuilder) rules(list []checker.ScoreRule) []core.Node {
+	cx := b.cx
+	colors := ui.ColorsOf(cx)
+	var out []core.Node
+	for _, sr := range list {
+		sign, bg, fg := "+", "okbg", "okfg"
+		if sr.Modifier < 0 {
+			sign, bg, fg = "−", "errbg", "err"
+		}
+		desc := sr.Description
+		pill := func() core.Style {
+			return core.Style{Width: core.Pt(40), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Padding: core.Symmetric(1, 0),
+				CornerRadius: 4, Background: themeColor(cx, bg)}
+		}
+		pillColor := b.tone(fg)
+		if !sr.Applied {
+			desc = locales.ResRuleNotApplied(cx, desc)
+			pill = func() core.Style {
+				return core.Style{Width: core.Pt(40), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, Padding: core.Symmetric(1, 0),
+					CornerRadius: 4, Borders: core.Edges{Top: 1, Right: 1, Bottom: 1, Left: 1}, BorderColor: themeColor(cx, "line")}
+			}
+			pillColor = colors.Muted
+		}
+		color := colors.Text
+		if !sr.Applied {
+			color = colors.Muted
+		}
+		out = append(out, core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
+			core.View{StyleFunc: pill, Children: []core.Node{core.Text{Content: fmt.Sprintf("%s%d", sign, abs(sr.Modifier)),
+				StyleFunc: func() core.Style {
+					return ui.TypeBody.Merge(core.Style{Color: pillColor(), FontWeight: ui.Bold})
+				}}}},
+			b.text(desc, color, false, false),
+		}})
+	}
+	return out
 }
 
 // cookieFlags says a cookie's attributes.
@@ -604,26 +846,6 @@ func cookieFlags(cx *core.Scope, c *checker.CookieInfo) string {
 		pick(c.HttpOnly, locales.ResFlagHTTPOnly(cx), locales.ResFlagNoHTTPOnly(cx)),
 		same,
 	}, ", ")
-}
-
-// panel scrolls the detail's content under its padding.
-func panel(kids []core.Node) core.Node {
-	return core.Scroll{Style: core.Style{FlexGrow: 1}, Children: []core.Node{
-		core.View{Style: core.Style{Gap: 10, Padding: core.All(16)}, Children: kids},
-	}}
-}
-
-// section is a titled list of lines; "none" when it has no line.
-func section(cx *core.Scope, title string, lines []core.Node) core.Node {
-	colors := ui.ColorsOf(cx)
-	if len(lines) == 0 {
-		lines = []core.Node{core.Text{Content: locales.ResNone(cx),
-			StyleFunc: func() core.Style { return ui.TypeBody.Merge(core.Style{Color: colors.Muted()}) }}}
-	}
-	head := core.Text{Content: title, Role: core.RoleHeader, StyleFunc: func() core.Style {
-		return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold})
-	}}
-	return core.View{Style: core.Style{Gap: 4}, Children: append([]core.Node{head}, lines...)}
 }
 
 func abs(n int) int {
