@@ -3,7 +3,6 @@ package checker
 import (
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 )
@@ -720,32 +719,43 @@ func TestCSPRules(t *testing.T) {
 		name       string
 		csp        string
 		reportOnly string
-		want       []string
+		want       string
 	}{
-		{"missing", "", "", []string{"csp-not-implemented"}},
-		{"report-only", "", "default-src 'self'", []string{"csp-not-implemented-but-reporting-enabled"}},
-		{"none with form-action", "default-src 'none'; form-action 'self'", "", []string{"csp-implemented-with-no-unsafe-default-src-none"}},
-		{"none without form-action", "default-src 'none'", "", []string{"csp-implemented-with-no-unsafe"}},
-		{"self", "default-src 'self'", "", []string{"csp-implemented-with-no-unsafe"}},
-		{"script unsafe-inline", "default-src 'self'; script-src 'self' 'unsafe-inline'", "", []string{"csp-implemented-with-unsafe-inline"}},
-		{"script unsafe-inline with nonce", "default-src 'self'; script-src 'nonce-abc' 'unsafe-inline'", "", []string{"csp-implemented-with-no-unsafe"}},
-		{"style unsafe-inline only", "default-src 'self'; style-src 'self' 'unsafe-inline'", "", nil},
-		{"insecure active", "default-src 'self'; script-src http://cdn.example", "", []string{"csp-implemented-with-insecure-scheme"}},
-		{"insecure passive", "default-src 'self'; img-src http:", "", []string{"csp-implemented-with-insecure-scheme-in-passive-content-only"}},
-		{"https broad", "default-src 'self'; script-src https:", "", []string{"csp-implemented-with-unsafe-inline"}},
-		{"unsafe-eval", "default-src 'self'; script-src 'unsafe-eval'", "", []string{"csp-implemented-with-unsafe-eval"}},
-		{"unsafe-eval beside inline", "default-src 'self'; script-src 'unsafe-inline' 'unsafe-eval'", "", []string{"csp-implemented-with-unsafe-inline", "csp-implemented-with-unsafe-eval"}},
-		{"no script-src or object-src", "frame-ancestors 'self'", "", []string{"csp-implemented-with-unsafe-inline"}},
-		{"bad directive name", "default_src 'self'", "", []string{"csp-header-invalid"}},
-		{"non-ASCII value", "default-src 'self' é", "", []string{"csp-header-invalid"}},
-		{"control character", "default-src 'self'\x01", "", []string{"csp-header-invalid"}},
+		{"missing", "", "", "csp-not-implemented"},
+		{"report-only", "", "default-src 'self'", "csp-not-implemented-but-reporting-enabled"},
+		{"none with form-action", "default-src 'none'; form-action 'self'", "", "csp-implemented-with-no-unsafe-default-src-none"},
+		{"none without form-action", "default-src 'none'", "", "csp-implemented-with-no-unsafe"},
+		{"self", "default-src 'self'", "", "csp-implemented-with-no-unsafe"},
+		{"script unsafe-inline", "default-src 'self'; script-src 'self' 'unsafe-inline'", "", "csp-implemented-with-unsafe-inline"},
+		{"script unsafe-inline with nonce", "default-src 'self'; script-src 'nonce-abc' 'unsafe-inline'", "", "csp-implemented-with-no-unsafe"},
+		{"style unsafe-inline only", "default-src 'self'; style-src 'self' 'unsafe-inline'", "", "csp-implemented-with-unsafe-inline-in-style-src-only"},
+		{"insecure active", "default-src 'self'; script-src http://cdn.example", "", "csp-implemented-with-insecure-scheme"},
+		{"insecure passive", "default-src 'self'; img-src http:", "", "csp-implemented-with-insecure-scheme-in-passive-content-only"},
+		{"https broad", "default-src 'self'; script-src https:", "", "csp-implemented-with-unsafe-inline"},
+		{"unsafe-eval", "default-src 'self'; script-src 'unsafe-eval'", "", "csp-implemented-with-unsafe-eval"},
+		{"unsafe-inline wins over unsafe-eval", "default-src 'self'; script-src 'unsafe-inline' 'unsafe-eval'", "", "csp-implemented-with-unsafe-inline"},
+		{"unsafe-eval wins over passive insecure", "default-src 'self'; script-src 'unsafe-eval'; img-src http:", "", "csp-implemented-with-unsafe-eval"},
+		{"no script-src or object-src", "frame-ancestors 'self'", "", "csp-implemented-with-unsafe-inline"},
+		{"bad directive name", "default_src 'self'", "", "csp-header-invalid"},
+		{"non-ASCII value", "default-src 'self' é", "", "csp-header-invalid"},
+		{"control character", "default-src 'self'\x01", "", "csp-header-invalid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := cspRules(tt.csp, tt.reportOnly); !slices.Equal(got, tt.want) {
-				t.Errorf("cspRules(%q, %q) = %v, want %v", tt.csp, tt.reportOnly, got, tt.want)
+			if got := cspRule(tt.csp, tt.reportOnly, true); got != tt.want {
+				t.Errorf("cspRule(%q, %q) = %q, want %q", tt.csp, tt.reportOnly, got, tt.want)
 			}
 		})
+	}
+}
+
+// TestCSPRuleHTTP checks that insecure schemes are only flagged on HTTPS sites
+func TestCSPRuleHTTP(t *testing.T) {
+	if got := cspRule("default-src 'self'; script-src http://x", "", false); got != "csp-implemented-with-no-unsafe" {
+		t.Errorf("active http: on HTTP site = %q", got)
+	}
+	if got := cspRule("default-src 'self'; img-src http:", "", false); got != "csp-implemented-with-no-unsafe" {
+		t.Errorf("passive http: on HTTP site = %q", got)
 	}
 }
 

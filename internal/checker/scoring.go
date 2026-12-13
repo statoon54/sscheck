@@ -27,13 +27,7 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	if cspHeader != nil {
 		cspValue = cspHeader.Value
 	}
-	for _, id := range cspRules(cspValue, cspReportOnly) {
-		// Observatory only flags insecure schemes on HTTPS sites.
-		if !isHTTPS && strings.HasPrefix(id, "csp-implemented-with-insecure-scheme") {
-			continue
-		}
-		sc.add(id)
-	}
+	sc.add(cspRule(cspValue, cspReportOnly, isHTTPS))
 
 	// Cookie scoring - only if cookies were analyzed
 	if len(result.Cookies) > 0 {
@@ -391,24 +385,25 @@ func parseCSPPolicies(csp string) (directives map[string][]string, ok bool) {
 	return directives, true
 }
 
-// cspRules returns the Observatory rule IDs earned by a Content-Security-Policy
+// cspRule returns the single Observatory rule ID for a Content-Security-Policy
 // header value and a Content-Security-Policy-Report-Only header value.
-// Follows mdn-http-observatory v1.7.2 src/analyzer/tests/csp.js; unlike
-// Observatory, which keeps only the first matching result, the penalties
-// are all returned.
-func cspRules(csp, reportOnly string) []string {
+// Follows mdn-http-observatory v1.7.2 src/analyzer/tests/csp.js: the first
+// match wins, in this order: header invalid, unsafe-inline, insecure scheme
+// (active, https sites only), unsafe-eval, insecure scheme (passive only),
+// unsafe-inline in style-src only, default-src 'none', no unsafe sources.
+func cspRule(csp, reportOnly string, https bool) string {
 	if strings.TrimSpace(csp) == "" {
 		if strings.TrimSpace(reportOnly) != "" {
-			return []string{"csp-not-implemented-but-reporting-enabled"}
+			return "csp-not-implemented-but-reporting-enabled"
 		}
-		return []string{ruleCSPMissing}
+		return ruleCSPMissing
 	}
 	directives, ok := parseCSPPolicies(csp)
 	if !ok {
-		return []string{ruleCSPInvalid}
+		return ruleCSPInvalid
 	}
 	if len(directives) == 0 {
-		return []string{ruleCSPMissing}
+		return ruleCSPMissing
 	}
 
 	fallback := func(names ...string) []string {
@@ -439,7 +434,7 @@ func cspRules(csp, reportOnly string) []string {
 				slices.ContainsFunc(cspDangerouslyBroad, func(b string) bool { return strings.HasPrefix(s, b) })
 		})
 	} else if slices.Contains(scriptSrc, "'strict-dynamic'") {
-		return []string{ruleCSPInvalid}
+		return ruleCSPInvalid
 	}
 
 	containsAny := func(sources, set []string) bool {
@@ -460,29 +455,22 @@ func cspRules(csp, reportOnly string) []string {
 	}
 	// fallback() yields "*" for an absent directive; that is not an insecure source.
 
-	var ids []string
-	if containsAny(scriptSrc, unsafeInline) || containsAny(objectSrc, cspDangerouslyBroad) {
-		ids = append(ids, "csp-implemented-with-unsafe-inline")
-	}
 	switch {
-	case slices.ContainsFunc(active, insecure):
-		ids = append(ids, "csp-implemented-with-insecure-scheme")
-	case slices.ContainsFunc(passive, insecure):
-		ids = append(ids, "csp-implemented-with-insecure-scheme-in-passive-content-only")
-	}
-	if slices.Contains(scriptSrc, "'unsafe-eval'") || slices.Contains(styleSrc, "'unsafe-eval'") {
-		ids = append(ids, "csp-implemented-with-unsafe-eval")
-	}
-	if len(ids) > 0 {
-		return ids
-	}
-	if containsAny(styleSrc, unsafeInline) {
-		return nil // unsafe-inline in style-src only: no penalty, no bonus
+	case containsAny(scriptSrc, unsafeInline) || containsAny(objectSrc, cspDangerouslyBroad):
+		return "csp-implemented-with-unsafe-inline"
+	case https && slices.ContainsFunc(active, insecure):
+		return "csp-implemented-with-insecure-scheme"
+	case slices.Contains(scriptSrc, "'unsafe-eval'") || slices.Contains(styleSrc, "'unsafe-eval'"):
+		return "csp-implemented-with-unsafe-eval"
+	case https && slices.ContainsFunc(passive, insecure):
+		return "csp-implemented-with-insecure-scheme-in-passive-content-only"
+	case containsAny(styleSrc, unsafeInline):
+		return "csp-implemented-with-unsafe-inline-in-style-src-only"
 	}
 	if d := directives["default-src"]; len(d) == 1 && d[0] == "'none'" {
 		if fa, found := directives["form-action"]; found && !containsAny(fa, cspDangerouslyBroad) {
-			return []string{"csp-implemented-with-no-unsafe-default-src-none"}
+			return "csp-implemented-with-no-unsafe-default-src-none"
 		}
 	}
-	return []string{"csp-implemented-with-no-unsafe"}
+	return "csp-implemented-with-no-unsafe"
 }
