@@ -44,12 +44,14 @@ type HeaderInfo struct {
 
 // CookieInfo contains information about a cookie's security
 type CookieInfo struct {
-	Name     string   `json:"name"`
-	Secure   bool     `json:"secure"`
-	HttpOnly bool     `json:"http_only"`
-	SameSite string   `json:"same_site"` // Strict, Lax, None, or empty
-	Path     string   `json:"path,omitempty"`
-	Issues   []string `json:"issues,omitempty"`
+	Name     string `json:"name"`
+	Secure   bool   `json:"secure"`
+	HttpOnly bool   `json:"http_only"`
+	SameSite string `json:"same_site"` // Strict, Lax, None, or empty
+	// SameSiteInvalid: the raw Set-Cookie has a SameSite attribute that is not strict, lax or none
+	SameSiteInvalid bool     `json:"samesite_invalid,omitempty"`
+	Path            string   `json:"path,omitempty"`
+	Issues          []string `json:"issues,omitempty"`
 }
 
 // CORSInfo contains CORS configuration analysis

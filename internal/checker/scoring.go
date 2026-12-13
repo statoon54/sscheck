@@ -29,45 +29,10 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	}
 	sc.add(cspRule(cspValue, cspReportOnly, isHTTPS))
 
-	// Cookie scoring - only if cookies were analyzed
-	if len(result.Cookies) > 0 {
-		hasSecureCookies := true
-		hasHttpOnlySessions := true
-		hasSameSite := true
-		hasSessionWithoutSecure := false
-		hasSessionWithoutHttpOnly := false
-
-		for _, cookie := range result.Cookies {
-			if !cookie.Secure {
-				hasSecureCookies = false
-				if isSessionCookie(cookie.Name) {
-					hasSessionWithoutSecure = true
-				}
-			}
-			if isSessionCookie(cookie.Name) && !cookie.HttpOnly {
-				hasHttpOnlySessions = false
-				hasSessionWithoutHttpOnly = true
-			}
-			if cookie.SameSite == "" {
-				hasSameSite = false
-			}
-		}
-
-		// Apply cookie scoring rules
-		if hasSecureCookies && hasHttpOnlySessions && hasSameSite {
-			sc.add("cookies-secure-with-httponly-sessions-and-samesite")
-		} else if hasSessionWithoutSecure {
-			sc.add("cookies-session-without-secure-flag")
-		} else if hasSessionWithoutHttpOnly {
-			sc.add("cookies-session-without-httponly-flag")
-		} else if !hasSecureCookies {
-			hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
-			if hstsHeader != nil {
-				sc.add("cookies-without-secure-flag-but-protected-by-hsts")
-			} else {
-				sc.add("cookies-without-secure-flag")
-			}
-		}
+	// Cookie scoring: one result per site, as Observatory's cookies test
+	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
+	if id := cookieRule(result.Cookies, hstsPasses(hstsHeader)); id != "" {
+		sc.add(id)
 	}
 
 	// CORS scoring - only if CORS was analyzed
@@ -113,7 +78,6 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	// Note: Referrer-Policy not implemented = 0 (no penalty according to Mozilla docs)
 
 	// HSTS scoring
-	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
 	if isHTTPS && hstsHeader == nil {
 		sc.add("hsts-not-implemented")
 	} else if hstsHeader != nil {
@@ -514,4 +478,95 @@ func cspRule(csp, reportOnly string, https bool) string {
 		return "csp-implemented-but-duplicate-directives"
 	}
 	return result
+}
+
+// hstsPasses reports whether the header is a valid HSTS policy lasting at
+// least six months, which is what Observatory's cookies test calls "protected
+// by HSTS".
+func hstsPasses(h *HeaderInfo) bool {
+	if h == nil {
+		return false
+	}
+	for _, issue := range h.Issues {
+		if strings.Contains(issue, "max-age") {
+			return false
+		}
+	}
+	return true
+}
+
+// cookiesIgnored lists cookies that Observatory drops before scoring.
+var cookiesIgnored = map[string]bool{"heroku-session-affinity": true}
+
+// cookieRulesWorstLast ranks the cookie results from best to worst, in the
+// order of Observatory's cookies test: the worst result found wins, whatever
+// its score modifier.
+var cookieRulesWorstLast = []string{
+	"cookies-without-secure-flag-but-protected-by-hsts",
+	"cookies-without-secure-flag",
+	"cookies-session-without-secure-flag-but-protected-by-hsts",
+	"cookies-samesite-flag-invalid",
+	"cookies-anticsrf-without-samesite-flag",
+	"cookies-session-without-httponly-flag",
+	"cookies-session-without-secure-flag",
+}
+
+// cookieRule returns the ID of the single Observatory cookie result, or ""
+// when there are no cookies to judge.
+func cookieRule(cookies []CookieInfo, hasHSTS bool) string {
+	worst, worstRank := "", -1
+	found, missingSameSite := false, false
+	note := func(id string) {
+		for rank, candidate := range cookieRulesWorstLast {
+			if candidate == id && rank > worstRank {
+				worst, worstRank = id, rank
+			}
+		}
+	}
+	for _, c := range cookies {
+		if cookiesIgnored[c.Name] {
+			continue
+		}
+		found = true
+		name := strings.ToLower(c.Name)
+		session := strings.Contains(name, "login") || strings.Contains(name, "sess")
+		antiCSRF := strings.Contains(name, "csrf")
+
+		if c.SameSiteInvalid || (!c.Secure && strings.EqualFold(c.SameSite, "none")) {
+			note("cookies-samesite-flag-invalid")
+		}
+		if !c.Secure {
+			if hasHSTS {
+				note("cookies-without-secure-flag-but-protected-by-hsts")
+			} else {
+				note("cookies-without-secure-flag")
+			}
+		}
+		if antiCSRF && c.SameSite == "" {
+			note("cookies-anticsrf-without-samesite-flag")
+		}
+		if session && !c.Secure {
+			if hasHSTS {
+				note("cookies-session-without-secure-flag-but-protected-by-hsts")
+			} else {
+				note("cookies-session-without-secure-flag")
+			}
+		}
+		if session && !c.HttpOnly {
+			note("cookies-session-without-httponly-flag")
+		}
+		if c.SameSite == "" {
+			missingSameSite = true
+		}
+	}
+	switch {
+	case !found:
+		return ""
+	case worst != "":
+		return worst
+	case missingSameSite:
+		return "cookies-secure-with-httponly-sessions"
+	default:
+		return "cookies-secure-with-httponly-sessions-and-samesite"
+	}
 }

@@ -802,3 +802,98 @@ func TestCSPScoring(t *testing.T) {
 		t.Errorf("report-only header: rule not applied: %+v", r.ScoreRules)
 	}
 }
+
+// TestCookieRule checks the single cookie result, picked as Observatory's
+// cookies test does: the worst result found wins.
+func TestCookieRule(t *testing.T) {
+	secure := func(name string) CookieInfo {
+		return CookieInfo{Name: name, Secure: true, HttpOnly: true, SameSite: "Lax"}
+	}
+	tests := []struct {
+		name    string
+		cookies []CookieInfo
+		hsts    bool
+		want    string
+	}{
+		{"no cookies", nil, false, ""},
+		{"heroku affinity cookie ignored", []CookieInfo{{Name: "heroku-session-affinity"}}, false, ""},
+		{"all good", []CookieInfo{secure("a")}, false, "cookies-secure-with-httponly-sessions-and-samesite"},
+		{"one without SameSite", []CookieInfo{secure("a"), {Name: "b", Secure: true, HttpOnly: true}}, false, "cookies-secure-with-httponly-sessions"},
+		{"plain cookie without Secure", []CookieInfo{{Name: "a", SameSite: "Lax"}}, false, "cookies-without-secure-flag"},
+		{"plain cookie without Secure, HSTS", []CookieInfo{{Name: "a", SameSite: "Lax"}}, true, "cookies-without-secure-flag-but-protected-by-hsts"},
+		{"session without Secure", []CookieInfo{{Name: "sessionid", HttpOnly: true, SameSite: "Lax"}}, false, "cookies-session-without-secure-flag"},
+		{"session without Secure, HSTS", []CookieInfo{{Name: "sessionid", HttpOnly: true, SameSite: "Lax"}}, true, "cookies-session-without-secure-flag-but-protected-by-hsts"},
+		{"session without HttpOnly", []CookieInfo{{Name: "PHPSESSID", Secure: true, SameSite: "Lax"}}, false, "cookies-session-without-httponly-flag"},
+		{"login cookie is a session", []CookieInfo{{Name: "Login", Secure: true, SameSite: "Lax"}}, false, "cookies-session-without-httponly-flag"},
+		{"token is not a session upstream", []CookieInfo{{Name: "token", Secure: true, SameSite: "Lax"}}, false, "cookies-secure-with-httponly-sessions-and-samesite"},
+		{"anti-CSRF without SameSite", []CookieInfo{{Name: "XSRF-CSRF", Secure: true, HttpOnly: true}}, false, "cookies-anticsrf-without-samesite-flag"},
+		{"invalid SameSite", []CookieInfo{{Name: "a", Secure: true, HttpOnly: true, SameSiteInvalid: true}}, false, "cookies-samesite-flag-invalid"},
+		{"SameSite=None without Secure", []CookieInfo{{Name: "a", SameSite: "None"}}, false, "cookies-samesite-flag-invalid"},
+		// The worst result wins by Observatory's ranking, not by score.
+		{"invalid SameSite beats plain no Secure", []CookieInfo{{Name: "a", SameSiteInvalid: true, SameSite: "Lax"}}, false, "cookies-samesite-flag-invalid"},
+		{"anti-CSRF beats invalid SameSite", []CookieInfo{{Name: "csrf", Secure: true, HttpOnly: true}, {Name: "b", Secure: true, SameSiteInvalid: true}}, false, "cookies-anticsrf-without-samesite-flag"},
+		{"HttpOnly beats anti-CSRF", []CookieInfo{{Name: "csrf", Secure: true}, {Name: "sess", Secure: true, SameSite: "Lax"}}, false, "cookies-session-without-httponly-flag"},
+		{"session without Secure beats HttpOnly", []CookieInfo{{Name: "sess", HttpOnly: true, SameSite: "Lax"}, {Name: "login", Secure: true, SameSite: "Lax"}}, false, "cookies-session-without-secure-flag"},
+		{"session no Secure with HSTS loses to invalid SameSite", []CookieInfo{{Name: "sess", HttpOnly: true, SameSite: "Lax"}, {Name: "b", Secure: true, SameSiteInvalid: true}}, true, "cookies-samesite-flag-invalid"},
+		{"plain no Secure loses to session no Secure with HSTS", []CookieInfo{{Name: "a", SameSite: "Lax"}, {Name: "sess", HttpOnly: true, SameSite: "Lax"}}, true, "cookies-session-without-secure-flag-but-protected-by-hsts"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := cookieRule(tt.cookies, tt.hsts); got != tt.want {
+				t.Errorf("cookieRule() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHSTSPasses(t *testing.T) {
+	if hstsPasses(nil) {
+		t.Error("no header must not pass")
+	}
+	if !hstsPasses(&HeaderInfo{Value: "max-age=31536000"}) {
+		t.Error("valid HSTS must pass")
+	}
+	if hstsPasses(&HeaderInfo{Issues: []string{"max-age=10 is less than recommended 6 months (15768000 seconds)"}}) {
+		t.Error("short max-age must not pass")
+	}
+}
+
+// TestSameSiteInvalidFromRawHeader: Go's http.Cookie hides invalid SameSite
+// values, so the raw Set-Cookie lines are read.
+func TestSameSiteInvalidFromRawHeader(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Add("Set-Cookie", "a=1; SameSite=Strictt")
+		w.Header().Add("Set-Cookie", "b=1; SameSite=")
+		w.Header().Add("Set-Cookie", "c=1; samesite=lax")
+	}))
+	defer srv.Close()
+
+	// ShowCookies off: scored all the same, but not displayed.
+	for _, show := range []bool{false, true} {
+		c := New(&Options{Timeout: 5, Method: "GET", ShowCookies: show})
+		res := c.Check(srv.URL)
+		if show {
+			got := map[string]bool{}
+			for _, ck := range res.Cookies {
+				got[ck.Name] = ck.SameSiteInvalid
+			}
+			want := map[string]bool{"a": true, "b": true, "c": false}
+			for k, v := range want {
+				if got[k] != v {
+					t.Errorf("SameSiteInvalid[%s] = %v, want %v", k, got[k], v)
+				}
+			}
+		} else if res.Cookies != nil {
+			t.Errorf("cookies shown without ShowCookies: %v", res.Cookies)
+		}
+		found := false
+		for _, r := range res.ScoreRules {
+			if r.ID == "cookies-samesite-flag-invalid" {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("show=%v: cookies-samesite-flag-invalid not scored: %+v", show, res.ScoreRules)
+		}
+	}
+}

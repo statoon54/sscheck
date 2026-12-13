@@ -390,10 +390,11 @@ func (c *Checker) Check(target string) *Result {
 	result.Score = 100 // Baseline
 
 	// Analyze cookies
-	if c.opts.ShowCookies {
-		hasHSTS := getHeaderValue(resp.Header, headerStrictTransportSecurity) != ""
-		result.Cookies = analyzeCookies(resp.Cookies(), isHTTPS, hasHSTS)
-	}
+	// Cookies are always analysed because the score depends on them; they are
+	// kept in the result only when the caller asked to see them.
+	hasHSTS := getHeaderValue(resp.Header, headerStrictTransportSecurity) != ""
+	result.Cookies = analyzeCookies(resp.Cookies(), isHTTPS, hasHSTS)
+	markInvalidSameSite(result.Cookies, resp.Header.Values("Set-Cookie"))
 
 	// Analyze CORS
 	if c.opts.ShowCORS {
@@ -412,6 +413,9 @@ func (c *Checker) Check(target string) *Result {
 
 	// Apply final scoring adjustments based on collected data
 	applyObservatoryScoring(result, isHTTPS, htmlContent)
+	if !c.opts.ShowCookies {
+		result.Cookies = nil
+	}
 	result.Grade = scoreToGrade(result.Score)
 
 	return result
@@ -780,6 +784,41 @@ func analyzeCookies(cookies []*http.Cookie, isHTTPS, hasHSTS bool) []CookieInfo 
 	}
 
 	return result
+}
+
+// markInvalidSameSite flags the cookies whose raw Set-Cookie line has a
+// SameSite attribute other than strict, lax or none (any case). Go's
+// http.Cookie hides this, so the raw lines are read.
+func markInvalidSameSite(cookies []CookieInfo, rawLines []string) {
+	for _, line := range rawLines {
+		if !hasInvalidSameSite(line) {
+			continue
+		}
+		name, _, _ := strings.Cut(line, "=")
+		name = strings.TrimSpace(name)
+		for i := range cookies {
+			if cookies[i].Name == name {
+				cookies[i].SameSiteInvalid = true
+			}
+		}
+	}
+}
+
+// hasInvalidSameSite reports whether a raw Set-Cookie line carries an
+// invalid SameSite attribute, like Observatory's containsInvalidSameSiteCookie.
+func hasInvalidSameSite(line string) bool {
+	for part := range strings.SplitSeq(line, ";") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		if !strings.EqualFold(strings.TrimSpace(key), "samesite") {
+			continue
+		}
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "lax", "strict", "none":
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // sameSiteToString converts SameSite mode to string
