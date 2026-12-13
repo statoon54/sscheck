@@ -31,7 +31,11 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 
 	// Cookie scoring: one result per site, as Observatory's cookies test
 	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
-	if id := cookieRule(result.Cookies, hstsPasses(hstsHeader)); id != "" {
+	hstsValue, hstsPresent := "", hstsHeader != nil
+	if hstsPresent {
+		hstsValue = hstsHeader.Value
+	}
+	if id := cookieRule(result.Cookies, hstsPasses(hstsValue, hstsPresent, isHTTPS)); id != "" {
 		sc.add(id)
 	}
 
@@ -45,51 +49,19 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 		}
 	}
 
-	// Referrer-Policy scoring
-	refHeader := getHeaderByName(result.PresentHeaders, headerReferrerPolicy)
-	if refHeader != nil {
-		// Parse value - multiple policies can be comma-separated, browser uses last valid one
-		policies := strings.Split(refHeader.Value, ",")
-		var lastPolicy string
-		for _, policy := range slices.Backward(policies) {
-			p := strings.TrimSpace(strings.ToLower(policy))
-			if p != "" {
-				lastPolicy = p
-				break
-			}
-		}
-
-		if lastPolicy != "" {
-			// Check for unsafe values first (penalty)
-			hasUnsafe := false
-			if slices.Contains(ReferrerPolicyUnsafe, lastPolicy) {
-				sc.add("referrer-policy-unsafe")
-				hasUnsafe = true
-			}
-
-			// Check for private values (bonus - applied only if score >= 90 and no unsafe values)
-			if !hasUnsafe {
-				if slices.Contains(ReferrerPolicyPrivate, lastPolicy) {
-					sc.add("referrer-policy-private")
-				}
-			}
+	// Referrer-Policy scoring (not implemented scores 0)
+	if refHeader := getHeaderByName(result.PresentHeaders, headerReferrerPolicy); refHeader != nil {
+		if id := referrerRule(refHeader.Value); id != "" {
+			sc.add(id)
 		}
 	}
-	// Note: Referrer-Policy not implemented = 0 (no penalty according to Mozilla docs)
 
-	// HSTS scoring
-	if isHTTPS && hstsHeader == nil {
-		sc.add("hsts-not-implemented")
-	} else if hstsHeader != nil {
-		// Check max-age duration
-		for _, issue := range hstsHeader.Issues {
-			if strings.Contains(issue, "less than 6 months") {
-				sc.add("hsts-implemented-max-age-less-than-six-months")
-				break
-			}
-		}
-		// Check for preload bonus (applied only if score >= 90)
-		value := strings.ToLower(hstsHeader.Value)
+	// HSTS scoring: one result per site, as Observatory's strict-transport-security test
+	hstsID := hstsRule(hstsValue, hstsPresent, isHTTPS)
+	sc.add(hstsID)
+	// Preload bonus (applied only if score >= 90); the list lookup comes later.
+	if hstsID != ruleHSTSInvalid && isHTTPS && hstsPresent {
+		value := strings.ToLower(hstsValue)
 		if strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains") {
 			sc.add("hsts-preloaded")
 		}
@@ -103,25 +75,9 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 		sc.add("x-content-type-options-header-invalid")
 	}
 
-	// X-Frame-Options scoring
-	xfoHeader := getHeaderByName(result.PresentHeaders, "X-Frame-Options")
-	cspFrameAncestors := cspHeader != nil &&
-		strings.Contains(strings.ToLower(cspHeader.Value), "frame-ancestors")
-
-	if xfoHeader != nil || cspFrameAncestors {
-		// Bonus for XFO implementation (applied only if score >= 90)
-		if xfoHeader != nil {
-			sc.add("x-frame-options-sameorigin-or-deny")
-		} else {
-			sc.add("x-frame-options-implemented-via-csp")
-		}
-	} else {
-		sc.add("x-frame-options-not-implemented")
-	}
-
-	if xfoHeader != nil && len(xfoHeader.Issues) > 0 {
-		sc.add("x-frame-options-header-invalid")
-	}
+	// X-Frame-Options scoring: one result per site
+	xfoValue := firstHeaderValue(result, "X-Frame-Options")
+	sc.add(xfoRule(xfoValue, cspHasFrameAncestors(cspValue)))
 
 	// Subresource Integrity (SRI) scoring
 	// Only available with GET requests that return HTML content
@@ -141,17 +97,11 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string) {
 	// Note: HEAD requests cannot assess SRI (HTML parsing required)
 
 	// Cross-Origin-Resource-Policy scoring
-	corpHeader := getHeaderByName(result.PresentHeaders, headerCrossOriginResourcePolicy)
-	if corpHeader != nil {
-		value := strings.ToLower(corpHeader.Value)
-		if value == valueSameOrigin {
-			sc.add("corp-implemented-with-same-origin")
-		} else if value == "same-site" {
-			sc.add("corp-implemented-with-same-site")
-		} else if len(corpHeader.Issues) > 0 {
-			sc.add("corp-header-invalid")
-		}
+	corpValue := ""
+	if h := getHeaderByName(result.PresentHeaders, headerCrossOriginResourcePolicy); h != nil {
+		corpValue = h.Value
 	}
+	sc.add(corpRule(corpValue))
 
 	// Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy scoring
 	coopValue, coepValue := "", ""
@@ -480,19 +430,170 @@ func cspRule(csp, reportOnly string, https bool) string {
 	return result
 }
 
-// hstsPasses reports whether the header is a valid HSTS policy lasting at
-// least six months, which is what Observatory's cookies test calls "protected
-// by HSTS".
-func hstsPasses(h *HeaderInfo) bool {
-	if h == nil {
-		return false
+// hstsPasses reports whether the site has an HSTS policy lasting at least six
+// months, which is what Observatory's cookies test calls "protected by HSTS":
+// strictTransportSecurityTest(...).pass. Only a header received over HTTPS
+// counts, and a header set several times (a ',') fails. Preload-list passing
+// is not decided here.
+func hstsPasses(value string, present, https bool) bool {
+	return hstsRule(value, present, https) == ruleHSTSLongEnough
+}
+
+// hstsRule returns the Observatory rule ID of the Strict-Transport-Security
+// test (strict-transport-security.js v1.7.2) for the header received on the
+// final response; present is false when there is no header. Like upstream,
+// a max-age without digits parses as NaN and counts as long enough, and
+// the certificate chain is not verified here (hsts-invalid-cert is not emitted).
+func hstsRule(value string, present, https bool) string {
+	switch {
+	case !https:
+		return "hsts-not-implemented-no-https"
+	case !present:
+		return "hsts-not-implemented"
 	}
-	for _, issue := range h.Issues {
-		if strings.Contains(issue, "max-age") {
-			return false
+	value = value[:min(len(value), 1024)]
+	if strings.Contains(value, ",") {
+		return ruleHSTSInvalid
+	}
+	found := false
+	maxAge := 0
+	for part := range strings.SplitSeq(value, ";") {
+		part = strings.ToLower(strings.TrimSpace(part))
+		if rest, ok := strings.CutPrefix(part, "max-age="); ok {
+			found = true
+			maxAge = jsParseInt(rest[:min(len(rest), 120)])
 		}
 	}
-	return true
+	switch {
+	case !found:
+		return ruleHSTSInvalid
+	case maxAge < observatoryHSTSMinMaxAge:
+		return "hsts-implemented-max-age-less-than-six-months"
+	default:
+		return ruleHSTSLongEnough
+	}
+}
+
+// observatoryHSTSMinMaxAge is Observatory's six months (15768000 is exact, but many sites use 15552000).
+const (
+	ruleHSTSInvalid    = "hsts-header-invalid"
+	ruleHSTSLongEnough = "hsts-implemented-max-age-at-least-six-months"
+	valueCrossOrigin   = "cross-origin"
+)
+
+const observatoryHSTSMinMaxAge = 15_552_000
+
+// jsParseInt mimics Number.parseInt(s, 10) for the comparison with
+// observatoryHSTSMinMaxAge: leading digits (optional sign) are read, large values
+// saturate, and no digits (NaN) returns a value that is never "less than".
+func jsParseInt(s string) int {
+	neg := false
+	if s != "" && (s[0] == '-' || s[0] == '+') {
+		neg = s[0] == '-'
+		s = s[1:]
+	}
+	n, digits := 0, 0
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			break
+		}
+		digits++
+		if n < 1<<40 {
+			n = n*10 + int(c-'0')
+		}
+	}
+	switch {
+	case digits == 0:
+		return observatoryHSTSMinMaxAge // NaN < x is false
+	case neg:
+		return -n
+	}
+	return n
+}
+
+// referrerRule returns the Observatory rule ID of the Referrer-Policy test
+// (referrer-policy.js v1.7.2): the last known policy of the comma-separated
+// value decides; "" means not implemented (score 0).
+func referrerRule(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return ""
+	}
+	policy := ""
+	for token := range strings.SplitSeq(value, ",") {
+		token = strings.ToLower(strings.TrimSpace(token))
+		if slices.Contains(ReferrerPolicyPrivate, token) || slices.Contains(ReferrerPolicyUnsafe, token) {
+			policy = token
+		}
+	}
+	switch {
+	case slices.Contains(ReferrerPolicyPrivate, policy):
+		return "referrer-policy-private"
+	case slices.Contains(ReferrerPolicyUnsafe, policy):
+		return "referrer-policy-unsafe"
+	default:
+		return "referrer-policy-header-invalid"
+	}
+}
+
+// corpRule returns the Observatory rule ID of the Cross-Origin-Resource-Policy
+// test (cross-origin-resource-policy.js v1.7.2); the header values of a
+// duplicated header are comma-joined, which makes them invalid.
+func corpRule(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value[:min(len(value), 256)]))
+	switch value {
+	case "":
+		return "corp-not-implemented"
+	case "same-site":
+		return "corp-implemented-with-same-site"
+	case valueSameOrigin:
+		return "corp-implemented-with-same-origin"
+	case valueCrossOrigin:
+		return "corp-implemented-with-cross-origin"
+	default:
+		return "corp-header-invalid"
+	}
+}
+
+// xfoRule returns the Observatory rule ID of the X-Frame-Options test
+// (x-frame-options.js v1.7.2): frame-ancestors in the CSP wins over the header.
+func xfoRule(value string, viaCSP bool) string {
+	value = strings.ToLower(strings.TrimSpace(value[:min(len(value), 1024)]))
+	switch {
+	case viaCSP:
+		return "x-frame-options-implemented-via-csp"
+	case value == "":
+		return "x-frame-options-not-implemented"
+	case value == "deny" || value == "sameorigin":
+		return "x-frame-options-sameorigin-or-deny"
+	case strings.HasPrefix(value, "allow-from"):
+		return "x-frame-options-allow-from-origin"
+	default:
+		return "x-frame-options-header-invalid"
+	}
+}
+
+// cspHasFrameAncestors reports whether a valid CSP has a frame-ancestors directive.
+func cspHasFrameAncestors(csp string) bool {
+	directives, _, ok := parseCSPPolicies(csp)
+	if !ok {
+		return false
+	}
+	_, found := directives["frame-ancestors"]
+	return found
+}
+
+// firstHeaderValue returns the first value of a response header (Observatory's
+// getFirstHttpHeader), falling back to the displayed value.
+func firstHeaderValue(result *Result, name string) string {
+	for k, v := range result.AllHeaders {
+		if strings.EqualFold(k, name) && len(v) > 0 {
+			return v[0]
+		}
+	}
+	if h := getHeaderByName(result.PresentHeaders, name); h != nil {
+		return h.Value
+	}
+	return ""
 }
 
 // cookiesIgnored lists cookies that Observatory drops before scoring.

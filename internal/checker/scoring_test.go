@@ -3,6 +3,7 @@ package checker
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -142,9 +143,9 @@ func TestApplyObservatoryScoring(t *testing.T) {
 				PresentHeaders: []HeaderInfo{},
 			},
 			isHTTPS:       false,
-			expectedScore: 50,
-			expectedGrade: "C",
-			explanation:   "100 - 25 (csp missing) - 5 (xcto missing) - 20 (xfo missing) = 50 (no HSTS penalty on HTTP)",
+			expectedScore: 30,
+			expectedGrade: "D",
+			explanation:   "100 - 25 (csp missing) - 20 (hsts-not-implemented-no-https) - 5 (xcto missing) - 20 (xfo missing) = 30",
 		},
 		{
 			name: "CSP with unsafe-inline",
@@ -781,12 +782,12 @@ func TestCSPScoring(t *testing.T) {
 		applyObservatoryScoring(r, https, "")
 		return r.Score
 	}
-	if got := score("default-src 'none'; form-action 'self'; frame-ancestors 'none'", false, nil); got != 110 {
-		t.Errorf("default-src none: score %d, want 110 (100 + 10 csp + 5 xfo via csp - 5 xcto)", got)
+	if got := score("default-src 'none'; form-action 'self'; frame-ancestors 'none'", false, nil); got != 75 {
+		t.Errorf("default-src none: score %d, want 75 (100 - 20 hsts without https - 5 xcto; below 90, so no bonus)", got)
 	}
-	// Without XFO and XCTO both sites lose 25; HTTPS also loses 20 for HSTS, plus 20 for the insecure scheme.
-	if got := score("default-src 'self'; script-src http://x", false, nil); got != 75 {
-		t.Errorf("insecure scheme on HTTP site: score %d, want 75 (no insecure scheme penalty)", got)
+	// Without XFO and XCTO both sites lose 25 and 20 for HSTS (missing, or no HTTPS), the HTTPS one 20 more for the insecure scheme.
+	if got := score("default-src 'self'; script-src http://x", false, nil); got != 55 {
+		t.Errorf("insecure scheme on HTTP site: score %d, want 55 (no insecure scheme penalty)", got)
 	}
 	if got := score("default-src 'self'; script-src http://x", true, nil); got != 35 {
 		t.Errorf("insecure scheme on HTTPS site: score %d, want 35", got)
@@ -847,14 +848,99 @@ func TestCookieRule(t *testing.T) {
 }
 
 func TestHSTSPasses(t *testing.T) {
-	if hstsPasses(nil) {
-		t.Error("no header must not pass")
+	tests := []struct {
+		name    string
+		value   string
+		present bool
+		https   bool
+		want    bool
+	}{
+		{"no header", "", false, true, false},
+		{"valid", "max-age=31536000", true, true, true},
+		{"short max-age", "max-age=10", true, true, false},
+		{"header received over HTTP does not count", "max-age=31536000", true, false, false},
+		{"header set twice fails", "max-age=31536000, max-age=31536000", true, true, false},
 	}
-	if !hstsPasses(&HeaderInfo{Value: "max-age=31536000"}) {
-		t.Error("valid HSTS must pass")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := hstsPasses(tt.value, tt.present, tt.https); got != tt.want {
+				t.Errorf("hstsPasses = %v, want %v", got, tt.want)
+			}
+		})
 	}
-	if hstsPasses(&HeaderInfo{Issues: []string{"max-age=10 is less than recommended 6 months (15768000 seconds)"}}) {
-		t.Error("short max-age must not pass")
+}
+
+// TestSmallRules: the rule each Referrer-Policy, HSTS, CORP and X-Frame-Options
+// value gets, following the upstream tests of v1.7.2.
+func TestSmallRules(t *testing.T) {
+	score := func(headers []HeaderInfo, https bool) map[string]int {
+		r := &Result{Score: 100, PresentHeaders: headers}
+		applyObservatoryScoring(r, https, "")
+		got := map[string]int{}
+		for _, sr := range r.ScoreRules {
+			got[sr.ID] = sr.Modifier
+		}
+		return got
+	}
+	h := func(name, value string) []HeaderInfo { return []HeaderInfo{{Name: name, Value: value}} }
+
+	tests := []struct {
+		name    string
+		headers []HeaderInfo
+		https   bool
+		want    map[string]int // rule ID -> modifier, must be scored
+		absent  []string       // rule IDs that must not be scored
+	}{
+		{"referrer known policy before unknown token", h("Referrer-Policy", "no-referrer, bogus"), true, nil, []string{"referrer-policy-header-invalid"}},
+		{"referrer only unknown tokens", h("Referrer-Policy", "bogus"), true, map[string]int{"referrer-policy-header-invalid": -5}, nil},
+		{"referrer unsafe last", h("Referrer-Policy", "strict-origin, unsafe-url"), true, map[string]int{"referrer-policy-unsafe": -5}, nil},
+		{"hsts without max-age", h("Strict-Transport-Security", "includeSubDomains"), true, map[string]int{"hsts-header-invalid": -20}, nil},
+		{"hsts empty max-age counts as long enough", h("Strict-Transport-Security", "max-age=; includeSubDomains"), true, nil,
+			[]string{"hsts-header-invalid", "hsts-implemented-max-age-less-than-six-months", "hsts-not-implemented"}},
+		{"hsts set twice", h("Strict-Transport-Security", "max-age=31536000, max-age=31536000"), true, map[string]int{"hsts-header-invalid": -20}, nil},
+		{"hsts short", h("Strict-Transport-Security", "max-age=3600"), true, map[string]int{"hsts-implemented-max-age-less-than-six-months": -10}, nil},
+		{"hsts on http", h("Strict-Transport-Security", "max-age=31536000"), false, map[string]int{"hsts-not-implemented-no-https": -20}, nil},
+		{"hsts absent on http", nil, false, map[string]int{"hsts-not-implemented-no-https": -20}, []string{"hsts-not-implemented"}},
+		{"corp duplicated", h("Cross-Origin-Resource-Policy", "same-origin, same-site"), true, map[string]int{"corp-header-invalid": -5}, nil},
+		{"corp unknown", h("Cross-Origin-Resource-Policy", "bogus"), true, map[string]int{"corp-header-invalid": -5}, nil},
+		{"corp same-site", h("Cross-Origin-Resource-Policy", "same-site"), true, map[string]int{"corp-implemented-with-same-site": 10}, nil},
+		{"corp cross-origin", h("Cross-Origin-Resource-Policy", "cross-origin"), true, nil, []string{"corp-header-invalid"}},
+		{"xfo allow-from", h("X-Frame-Options", "ALLOW-FROM https://a.example"), true, nil,
+			[]string{"x-frame-options-header-invalid", "x-frame-options-not-implemented"}},
+		{"xfo bogus", h("X-Frame-Options", "bogus"), true, map[string]int{"x-frame-options-header-invalid": -20}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := score(tt.headers, tt.https)
+			for id, mod := range tt.want {
+				if m, ok := got[id]; !ok || m != mod {
+					t.Errorf("want %s (%d) in %v", id, mod, got)
+				}
+			}
+			for _, id := range tt.absent {
+				if _, ok := got[id]; ok {
+					t.Errorf("%s must not be scored: %v", id, got)
+				}
+			}
+		})
+	}
+}
+
+func TestRuleFunctions(t *testing.T) {
+	if got := referrerRule("no-referrer, bogus"); got != "referrer-policy-private" {
+		t.Errorf("referrerRule = %s", got)
+	}
+	if got := xfoRule("ALLOW-FROM https://a.example", false); got != "x-frame-options-allow-from-origin" {
+		t.Errorf("xfoRule allow-from = %s", got)
+	}
+	if got := xfoRule("bogus", true); got != "x-frame-options-implemented-via-csp" {
+		t.Errorf("xfoRule via csp = %s", got)
+	}
+	if got := hstsRule("max-age=; preload", true, true); got != "hsts-implemented-max-age-at-least-six-months" {
+		t.Errorf("hstsRule NaN = %s", got)
+	}
+	if got := corpRule("cross-origin"); got != "corp-implemented-with-cross-origin" {
+		t.Errorf("corpRule = %s", got)
 	}
 }
 
@@ -881,6 +967,11 @@ func TestSameSiteInvalidFromRawHeader(t *testing.T) {
 			for k, v := range want {
 				if got[k] != v {
 					t.Errorf("SameSiteInvalid[%s] = %v, want %v", k, got[k], v)
+				}
+			}
+			for _, ck := range res.Cookies {
+				if has := slices.Contains(ck.Issues, "invalid SameSite value"); has != want[ck.Name] {
+					t.Errorf("cookie %s issue present = %v, want %v (issues %v)", ck.Name, has, want[ck.Name], ck.Issues)
 				}
 			}
 		} else if res.Cookies != nil {

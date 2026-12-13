@@ -268,7 +268,7 @@ func (c *Checker) Check(target string) *Result {
 
 	// Check for CSP with frame-ancestors (makes X-Frame-Options unnecessary)
 	cspValue := getHeaderValue(resp.Header, headerContentSecurityPolicy)
-	if cspValue != "" && strings.Contains(strings.ToLower(cspValue), "frame-ancestors") {
+	if cspHasFrameAncestors(cspValue) {
 		delete(secHeaders, headerXFrameOptions)
 	}
 
@@ -652,6 +652,10 @@ func analyzeHSTS(value string) []string {
 	var issues []string
 	valueLower := strings.ToLower(value)
 
+	if strings.Contains(valueLower, ",") {
+		return append(issues, "invalid header: set multiple times")
+	}
+
 	// Extract max-age value
 	maxAgeRegex := regexp.MustCompile(`max-age=(\d+)`)
 	matches := maxAgeRegex.FindStringSubmatch(valueLower)
@@ -698,12 +702,12 @@ func analyzeCORP(value string) []string {
 	var issues []string
 	valueLower := strings.ToLower(strings.TrimSpace(value))
 
-	validValues := []string{valueSameOrigin, "same-site", "cross-origin"}
+	validValues := []string{valueSameOrigin, "same-site", valueCrossOrigin}
 	found := slices.Contains(validValues, valueLower)
 
 	if !found {
 		issues = append(issues, fmt.Sprintf("unrecognized value '%s'", value))
-	} else if valueLower == "cross-origin" {
+	} else if valueLower == valueCrossOrigin {
 		issues = append(issues, "cross-origin allows resources to be shared with any origin")
 	}
 
@@ -797,8 +801,9 @@ func markInvalidSameSite(cookies []CookieInfo, rawLines []string) {
 		name, _, _ := strings.Cut(line, "=")
 		name = strings.TrimSpace(name)
 		for i := range cookies {
-			if cookies[i].Name == name {
+			if cookies[i].Name == name && !cookies[i].SameSiteInvalid {
 				cookies[i].SameSiteInvalid = true
+				cookies[i].Issues = append(cookies[i].Issues, "invalid SameSite value")
 			}
 		}
 	}
