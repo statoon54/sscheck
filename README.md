@@ -467,9 +467,23 @@ If you upgrade, expect these differences, and scores that move:
 
 - **Default method is GET** (it was HEAD), as Observatory does; the body of an HTML response is read, up to 2 MiB. Use `-m HEAD` for the old behaviour (no body, so no SRI and no `<meta>` policies).
 - **The HTTP to HTTPS redirection check is on by default**: one more request, to port 80, per host. Turn it off with `--no-redirect-check` (or `redirect_check: false`). A site with nothing on port 80, or scanned with `--port`, is never penalized for it.
-- **An invalid certificate no longer fails the scan.** The site is scored, with `hsts-invalid-cert` (-20) and the certificate error shown. No credentials (cookie, custom headers) are sent on the unverified retry, and there is no unverified retry through an `https://` proxy.
+- **An invalid certificate no longer fails the scan.** The site is scored, with `hsts-invalid-cert` (-20) and the certificate error shown. In JSON, such a result now has an empty `error` and the verification error in `certificate_error` (scripts that looked for a certificate error in `error` must read `certificate_error`). No credentials (cookie, custom headers, URL user and password) are sent on the unverified retry, and there is no unverified retry through an `https://` proxy.
+- **JSON `score_rules[].id` values are now Observatory's IDs.** For example `csp-missing` is now `csp-not-implemented`, `hsts-missing` is `hsts-not-implemented`, `xfo-missing` is `x-frame-options-not-implemented` and `cookies-session-no-secure` is `cookies-session-without-secure-flag`. See the table above for every ID.
+- **Cookies of the whole redirect chain are scored**, not only those of the final response.
 - **The HSTS preload list lookup is opt-in** (`--hsts-preload-check`), see below.
 - Rules and modifiers follow Observatory v1.7.2. Typical shifts: a perfect site goes from 130 to 135, an HTTP site without any header from 50 to 30.
+
+#### Known differences from Observatory
+
+The score follows Observatory v1.7.2, with these known exceptions:
+
+- **Several CSP policies are not intersected.** With several `Content-Security-Policy` headers, comma-separated policies, or a header and a `<meta>` tag that set the same directive, Observatory computes the policy that the browser enforces (the intersection); sscheck does not.
+- **No unverified retry through an `https://` proxy.** An untrusted certificate behind such a proxy makes the scan fail instead of being scored with `hsts-invalid-cert`.
+- **The preload lookup is made only when the final URL is HTTPS** (Observatory looks the site up whenever it answers over HTTPS, even when its redirects end on an `http://` URL), and only with `--hsts-preload-check`.
+- **CORS is judged on the response of the scan, and only with `--cors`.** Observatory sends a preflight `OPTIONS` request with an `Origin` header.
+- **A redirect without a `Location` header ends the redirection chain** (Observatory requests a `/undefined` path).
+- **Cookies with invalid bytes** are dropped by Go's parser, which Observatory's cookie jar keeps; an invalid `SameSite` value is matched to cookies by name.
+- `html-not-parseable` is not implemented (see above).
 
 #### Grade Scale
 
