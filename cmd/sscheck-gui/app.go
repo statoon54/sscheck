@@ -63,11 +63,29 @@ func brand(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.Icon{SVG: core.MustParseSVG(logo.Mark), Style: core.Style{Width: core.Pt(30), Height: core.Pt(30)}},
 			core.View{Style: core.Style{FlexShrink: core.Shrink(1)}, Children: []core.Node{
-				core.Text{ContentFunc: func() string { return locales.AppName(cx) }, Style: ui.TypeTitle},
+				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+					core.Text{ContentFunc: func() string { return locales.AppName(cx) }, Style: ui.TypeTitle},
+					core.Text{TestID: "app-version", MaxLines: 1,
+						ContentFunc: func() string { return versionText(core.App(), locales.AppVersionDev(cx)) },
+						LabelFunc:   func() string { return locales.AppVersionLabel(cx, versionText(core.App(), locales.AppVersionDev(cx))) },
+						StyleFunc: func() core.Style {
+							return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontFamily: core.FontMonospace,
+								Padding: core.Symmetric(1, 6), CornerRadius: 4, Background: themeColor(cx, "midbg")})
+						}},
+				}},
 				core.Text{ContentFunc: func() string { return locales.AppTagline(cx) }, MaxLines: 1,
 					StyleFunc: func() core.Style { return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()}) }},
 			}},
 		}}
+}
+
+// versionText is the app's version as the brand shows it, "v1.10.0", or dev
+// for a build that names no release (nsgo dev, a plain nsgo build).
+func versionText(info core.AppInfo, dev string) string {
+	if info.Version == "" || info.Version == "0.0.0" {
+		return dev
+	}
+	return "v" + info.Version
 }
 
 // navigation lists the four screens.

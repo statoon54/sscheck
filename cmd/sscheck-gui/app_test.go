@@ -166,3 +166,27 @@ func luminance(c core.Color) float64 {
 	}
 	return 0.2126*ch(24) + 0.7152*ch(16) + 0.0722*ch(8)
 }
+
+func TestVersionText(t *testing.T) {
+	for _, tc := range []struct {
+		info core.AppInfo
+		want string
+	}{
+		{core.AppInfo{Version: "1.10.0"}, "v1.10.0"},
+		{core.AppInfo{Version: "0.0.0"}, "dev"},
+		{core.AppInfo{}, "dev"},
+	} {
+		if got := versionText(tc.info, "dev"); got != tc.want {
+			t.Errorf("versionText(%q) = %q, want %q", tc.info.Version, got, tc.want)
+		}
+	}
+}
+
+// TestSidebarShowsVersion checks that the brand names the app's version.
+func TestSidebarShowsVersion(t *testing.T) {
+	app := start(t, tempConfig(t))
+	v := app.Find("id:brand >> id:app-version")
+	if v.Text != versionText(core.App(), "dev") {
+		t.Errorf("version = %q", v.Text)
+	}
+}

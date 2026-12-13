@@ -383,3 +383,9 @@ resValueCopied:
 resValueClose:
   message: "Close"
   description: "Button of the header value window: closes it."
+appVersionDev:
+  message: "dev"
+  description: "Shown beside the app's name for a build that names no release."
+appVersionLabel:
+  message: "Version {version}"
+  description: "Names the version beside the app's name for assistive technology."
