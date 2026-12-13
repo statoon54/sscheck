@@ -33,6 +33,15 @@ type preloadCache struct {
 	entries map[string]*preloadEntry
 }
 
+// forget drops e, so that a lookup that ctx cut is not remembered.
+func (p *preloadCache) forget(host string, e *preloadEntry) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.entries[host] == e {
+		delete(p.entries, host)
+	}
+}
+
 func (p *preloadCache) entry(host string) *preloadEntry {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -52,23 +61,27 @@ func (p *preloadCache) entry(host string) *preloadEntry {
 // domain listed with include_subdomains. hstspreload.org's status endpoint
 // applies that rule itself (a covered subdomain is "preloaded", with the
 // parent in preloadedDomain), so the host is the only domain to ask about.
-// Answers, failures included, are cached per Checker. An IP address is never
-// sent to the API.
-func (c *Checker) preloaded(host string) (bool, error) {
+// Answers, failures included, are cached per Checker, except a lookup cut by
+// ctx (cancelled or past its deadline), which is a failure for this caller
+// only and is asked again next time. An IP address is never sent to the API.
+func (c *Checker) preloaded(ctx context.Context, host string) (bool, error) {
 	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
 	if host == "" || net.ParseIP(host) != nil {
 		return false, nil
 	}
 	e := c.preload.entry(host)
-	e.once.Do(func() { e.listed, e.err = c.queryPreload(host) })
+	e.once.Do(func() { e.listed, e.err = c.queryPreload(ctx, host) })
+	if e.err != nil && ctx.Err() != nil {
+		c.preload.forget(host, e)
+	}
 	return e.listed, e.err
 }
 
 // queryPreload asks the API about one domain, with a client that carries
 // neither the user's cookie nor custom headers, bounded by the timeout.
-func (c *Checker) queryPreload(host string) (bool, error) {
+func (c *Checker) queryPreload(ctx context.Context, host string) (bool, error) {
 	u := c.preloadAPI + "?domain=" + url.QueryEscape(host)
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, u, http.NoBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, http.NoBody)
 	if err != nil {
 		return false, fmt.Errorf("creating the preload request: %w", err)
 	}
@@ -91,10 +104,11 @@ func (c *Checker) queryPreload(host string) (bool, error) {
 }
 
 // allPreloaded reports whether every host of the redirect chain is preloaded
-// (Observatory's route.every(isHstsPreloaded)); a failed lookup counts as no.
-func (c *Checker) allPreloaded(hops []hop) bool {
+// (Observatory's route.every(isHstsPreloaded)); a failed lookup, or one cut by
+// ctx, counts as no.
+func (c *Checker) allPreloaded(ctx context.Context, hops []hop) bool {
 	for _, h := range hops {
-		if ok, err := c.preloaded(h.URL.Hostname()); err != nil || !ok {
+		if ok, err := c.preloaded(ctx, h.URL.Hostname()); err != nil || !ok {
 			return false
 		}
 	}

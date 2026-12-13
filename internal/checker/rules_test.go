@@ -2,6 +2,7 @@ package checker
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -101,8 +102,9 @@ func TestReadmeListsEveryRule(t *testing.T) {
 		if r.Modifier == 0 {
 			continue
 		}
-		if !strings.Contains(readme, "`"+id+"`") {
-			t.Errorf("README.md does not list the rule `%s` (%+d)", id, r.Modifier)
+		row := fmt.Sprintf("| %#q | %+d |", id, r.Modifier)
+		if !strings.Contains(readme, row) {
+			t.Errorf("README.md has no row %q", row)
 		}
 	}
 }

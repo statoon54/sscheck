@@ -352,7 +352,7 @@ func (c *Checker) Check(target string) *Result {
 	// HSTS preload list (opt-in): Observatory looks the scanned site up, not the final URL.
 	if c.opts.HSTSPreloadCheck && isHTTPS {
 		if parsed, err := url.Parse(target); err == nil {
-			listed, err := c.preloaded(parsed.Hostname())
+			listed, err := c.preloaded(context.Background(), parsed.Hostname())
 			result.preloaded, result.preloadErr, result.preloadChecked = listed, err != nil, true
 		}
 	}

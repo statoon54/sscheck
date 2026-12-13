@@ -1,6 +1,7 @@
 package checker
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log"
@@ -83,7 +84,7 @@ func TestPreloaded(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			c := New(&Options{Timeout: 5, HSTSPreloadCheck: true})
 			c.preloadAPI = tt.url
-			got, err := c.preloaded(tt.host)
+			got, err := c.preloaded(context.Background(), tt.host)
 			if got != tt.want || (err != nil) != tt.wantErr {
 				t.Errorf("preloaded(%q) = %v, %v; want %v, error %v", tt.host, got, err, tt.want, tt.wantErr)
 			}
@@ -95,7 +96,7 @@ func TestPreloaded(t *testing.T) {
 		c := New(&Options{Timeout: 5, HSTSPreloadCheck: true})
 		c.preloadAPI = api.URL
 		for _, ip := range []string{"127.0.0.1", "::1", "[::1]"} {
-			if got, err := c.preloaded(ip); got || err != nil {
+			if got, err := c.preloaded(context.Background(), ip); got || err != nil {
 				t.Errorf("preloaded(%q) = %v, %v", ip, got, err)
 			}
 		}
@@ -110,7 +111,7 @@ func TestPreloaded(t *testing.T) {
 			CustomHeaders: map[string]string{"Authorization": "Bearer secret"},
 		})
 		c.preloadAPI = api.URL
-		if _, err := c.preloaded("cred.test"); err != nil {
+		if _, err := c.preloaded(context.Background(), "cred.test"); err != nil {
 			t.Fatal(err)
 		}
 		api.mu.Lock()
@@ -129,7 +130,7 @@ func TestPreloadedCache(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 20 {
 		wg.Go(func() {
-			if got, err := c.preloaded("github.com"); !got || err != nil {
+			if got, err := c.preloaded(context.Background(), "github.com"); !got || err != nil {
 				t.Errorf("preloaded = %v, %v", got, err)
 			}
 		})
@@ -138,7 +139,7 @@ func TestPreloadedCache(t *testing.T) {
 	if n := api.hits.Load(); n != 1 {
 		t.Errorf("%d API requests for one host, want 1", n)
 	}
-	if _, err := c.preloaded("other.test"); err != nil || api.hits.Load() != 2 {
+	if _, err := c.preloaded(context.Background(), "other.test"); err != nil || api.hits.Load() != 2 {
 		t.Errorf("a second host should cost one more request (hits %d, err %v)", api.hits.Load(), err)
 	}
 }
@@ -418,5 +419,47 @@ func TestPreloadNeverWhenOff(t *testing.T) {
 	c.CheckAll([]string{"www.example.com", "example.org"})
 	if n := api.hits.Load(); n != 0 {
 		t.Errorf("%d API requests with the check off", n)
+	}
+}
+
+// The preload lookups of the redirect chain run under the redirection check's
+// own timeout: a slow API does not stretch that phase past it, and the cut
+// lookup is not remembered.
+func TestPreloadLookupsBoundedByRedirectCheck(t *testing.T) {
+	secure := secureSite(t, hstsPlain, nil)
+	redirecting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(600 * time.Millisecond)
+		http.Redirect(w, r, "https://www.example.com/", http.StatusFound)
+	}))
+	defer redirecting.Close()
+	var first atomic.Bool
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !first.Swap(true) {
+			select { // a slow API, until the caller gives up
+			case <-r.Context().Done():
+			case <-time.After(5 * time.Second):
+			}
+			return
+		}
+		if _, err := io.WriteString(w, `{"status":"preloaded"}`); err != nil {
+			t.Errorf("writing the answer: %v", err)
+		}
+	}))
+	defer api.Close()
+
+	c := New(&Options{Timeout: 1, Method: methodGet, DisableSSL: true, RedirectCheck: true, HSTSPreloadCheck: true})
+	c.preloadAPI = api.URL
+	routeTo(c, redirecting, secure)
+	start := time.Now()
+	rule, _ := c.checkRedirection("www.example.com", "/")
+	if elapsed := time.Since(start); elapsed > 1300*time.Millisecond {
+		t.Errorf("redirect phase took %v, want about the 1 s timeout", elapsed)
+	}
+	if rule != "redirection-to-https" {
+		t.Errorf("rule = %q, want redirection-to-https (no preload bonus when the lookup is cut)", rule)
+	}
+	// Not cached: asked again with time to spare, the API answers.
+	if ok, err := c.preloaded(context.Background(), "www.example.com"); !ok || err != nil {
+		t.Errorf("second lookup = %v, %v; the cut lookup was remembered", ok, err)
 	}
 }

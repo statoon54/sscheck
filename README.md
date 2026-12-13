@@ -76,10 +76,15 @@ sscheck --hfile targets.txt
 
 ### Example output
 
-A scan of a local test server (`python3 -m http.server`-like, with a `Content-Security-Policy` and an `X-Content-Type-Options` header only; the port is explicit, so the redirection check is skipped). Colors are not shown:
+A scan of a local test server that sends a Content-Security-Policy and an `X-Content-Type-Options` header, and nothing else (the port is explicit, so the redirection check is skipped). The output is the real one, with the colors removed; the order of the missing headers changes from one run to the next:
 
 ```text
 $ sscheck http://127.0.0.1:8089
+✓ Completed 1 targets (✓ 1 | ✗ 0)
+
+=======================================================
+ > sscheck - Security Headers Check
+-------------------------------------------------------
 [*] Analyzing headers of http://127.0.0.1:8089
 [*] Effective URL: http://127.0.0.1:8089
 
@@ -87,14 +92,27 @@ $ sscheck http://127.0.0.1:8089
 [*] Header Content-Security-Policy is present!
 Value:
 	default-src: 'self'
-
+	base-uri: 'none'
+	form-action: 'self'
+	object-src: 'none'
+[!] Security header missing: Cross-Origin-Resource-Policy
 [!] Security header missing: X-Frame-Options
+[!] Security header missing: Cross-Origin-Embedder-Policy
+[!] Security header missing: Expect-CT
+[!] Security header missing: Permissions-Policy
+[!] Security header missing: Cross-Origin-Opener-Policy
+[!] Security header missing: X-XSS-Protection
+[!] Security header missing: X-Permitted-Cross-Domain-Policies
 [!] Security header missing: Referrer-Policy
-[...]
 
+[!] Possible information disclosure: Server (Value: BaseHTTP Python/3.15.3)
+
+-------------------------------------------------------
+[!] Analyzing headers for http://127.0.0.1:8089
 [+] 2 security header(s) present
 [-] 9 security header(s) missing
 📊 Observatory Score: 60 | Grade: C+
+
 
  📋 APPLIED SCORING RULES
 
@@ -318,9 +336,9 @@ Every key is optional: a missing key keeps its default, and unknown keys are ign
 
 **The file may contain secrets.** The `cookie` and the `headers` (for example `Authorization`) often hold tokens. sscheck writes the file atomically with permissions `0600` and creates its directory with `0700`; keep it that way, do not commit it and do not share it.
 
-**HSTS preload list (opt-in, sends data to a third party).** With `--hsts-preload-check` (config `hsts_preload_check`, GUI toggle), every scanned domain is sent to `https://hstspreload.org/api/v2/status` to learn whether it is in Chromium's preload list, as Observatory does with its own copy of the list. It is the only feature that sends the scanned domains to a third party, which is why it is off by default; nothing is sent otherwise. A preloaded site gets `hsts-preloaded` (+5) whatever its header says, even with an untrusted certificate, and its HTTP to HTTPS redirections are scored `redirection-all-redirects-preloaded` when every host of the chain is preloaded. The lookup uses the proxy and the timeout, never the `cookie` or the custom `headers`, and answers are cached for the run. If hstspreload.org does not answer, there is no bonus and the HSTS header shows "preload status unavailable". IP addresses are never sent.
+**HSTS preload list (opt-in, sends data to a third party).** With `--hsts-preload-check` (config `hsts_preload_check`, GUI toggle), the scanned domain is sent to `https://hstspreload.org/api/v2/status` to learn whether it is in Chromium's preload list, as Observatory does with its own copy of the list. That direct lookup happens only when the final URL is HTTPS. When the redirection check is also on, **every host of the HTTP to HTTPS redirect chain (up to 10) is sent too**, and these can be domains you did not list, for example a `www.` host or the host of a third party the site redirects to. It is the only feature that sends domains to a third party, which is why it is off by default; nothing is sent otherwise. A preloaded site gets `hsts-preloaded` (+5) whatever its header says, even with an untrusted certificate, and its HTTP to HTTPS redirections are scored `redirection-all-redirects-preloaded` when every host of the chain is preloaded. The lookup uses the proxy and the timeout, never the `cookie` or the custom `headers`, and answers are cached for the run. If hstspreload.org does not answer, there is no bonus and the HSTS header shows "preload status unavailable". IP addresses are never sent.
 
-**Time bound.** Each phase of a scan is limited by the timeout: the request(s) to the site, the redirection check (when on, which is the default) and the HSTS preload lookup (when on). A scan can therefore last about twice the timeout by default, and about three times the timeout with `--hsts-preload-check`, when the site is slow in every phase; a retry (HEAD to GET fallback, repeat after an untrusted certificate) is a further request of the first phase.
+**Time bound.** A scan has three phases, each limited by the timeout (`-t`, 10 s by default): (1) the request to the site, (2) the HSTS preload lookup of the final site, only with `--hsts-preload-check`, and (3) the HTTP to HTTPS redirection check, on by default, whose preload lookups of the redirect chain (also only with `--hsts-preload-check`) run inside its own timeout. Phase 1 is one request with GET, repeated once for an untrusted certificate, and up to three with `-m HEAD` (the GET retry after a 404 or 405, the repeat after an untrusted certificate); each of these requests is limited by the timeout. The worst case is the sum of the phases that run: at most 3 timeouts without `--hsts-preload-check` with GET (2 for phase 1, 1 for phase 3), 4 with it, and one more with `-m HEAD`. A scan of a site that answers normally lasts a fraction of one timeout.
 
 **Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. Through an `https://` proxy, certificate errors are never retried without verification (the proxy would not be verified either). With `--disable-ssl`, certificates are not judged at all and credentials are sent as before. `--disable-ssl` concerns the scanned sites only: the lookup of hstspreload.org always verifies its certificate, so behind a proxy that intercepts TLS the lookup fails and the HSTS header shows "preload status unavailable".
 

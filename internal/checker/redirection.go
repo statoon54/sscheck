@@ -83,8 +83,8 @@ func redirectionRule(start *url.URL, hops []hop, err error, certErr, allPreloade
 }
 
 // checkRedirection follows the redirects of http://<host>/ by hand and
-// returns the rule ID of the result. The whole check, certificate retry
-// included, lasts at most the checker's timeout.
+// returns the rule ID of the result. The whole check, certificate retry and
+// preload lookups of the chain included, lasts at most the checker's timeout.
 func (c *Checker) checkRedirection(host, path string) (rule, certMsg string) {
 	if path == "" {
 		path = "/"
@@ -112,7 +112,7 @@ func (c *Checker) checkRedirection(host, path string) (rule, certMsg string) {
 		}
 	}
 	// Only with the preload check on, and only when the chain can be judged.
-	allPreloaded := c.opts.HSTSPreloadCheck && err == nil && !certErr && c.allPreloaded(hops)
+	allPreloaded := c.opts.HSTSPreloadCheck && err == nil && !certErr && c.allPreloaded(ctx, hops)
 	return redirectionRule(start, hops, err, certErr, allPreloaded), certMsg
 }
 
