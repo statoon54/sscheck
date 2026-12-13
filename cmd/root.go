@@ -46,6 +46,7 @@ var (
 	interactive     bool
 	workers         int
 	noSummary       bool
+	noRedirectCheck bool
 	configPath      string
 	xlsxPath        string
 )
@@ -173,6 +174,8 @@ func registerFlags(cmd *cobra.Command) {
 	cmd.Flags().
 		BoolVarP(&interactive, "interactive", "i", false, "Run in interactive mode with TUI")
 	cmd.Flags().IntVarP(&workers, "workers", "w", 10, "Number of concurrent workers")
+	cmd.Flags().
+		BoolVar(&noRedirectCheck, "no-redirect-check", false, "Skip the HTTP to HTTPS redirection check")
 	cmd.Flags().BoolVar(&noSummary, "no-summary", false, "Disable score summary table")
 	cmd.Flags().StringVar(&xlsxPath, "xlsx", "", "Write the results to an Excel (.xlsx) file")
 }
@@ -238,6 +241,9 @@ func resolveConfig(cmd *cobra.Command) (config.Config, error) {
 	}
 	if f.Changed("follow") {
 		cfg.FollowRedirects = followRedirects
+	}
+	if f.Changed("no-redirect-check") {
+		cfg.RedirectCheck = !noRedirectCheck
 	}
 	if f.Changed("workers") {
 		cfg.Workers = workers

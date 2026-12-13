@@ -29,6 +29,7 @@ type Config struct {
 	Timeout         int               `yaml:"timeout"` // seconds
 	DisableSSL      bool              `yaml:"disable_ssl"`
 	FollowRedirects bool              `yaml:"follow_redirects"`
+	RedirectCheck   bool              `yaml:"redirect_check"` // HTTP to HTTPS redirection check
 	ShowInfo        bool              `yaml:"show_info"`
 	ShowCache       bool              `yaml:"show_cache"`
 	ShowDeprecated  bool              `yaml:"show_deprecated"`
@@ -54,6 +55,7 @@ func Default() Config {
 		Method:          "GET",
 		Timeout:         10,
 		FollowRedirects: true,
+		RedirectCheck:   true,
 		Theme:           "system",
 	}
 }
@@ -177,5 +179,6 @@ func (c Config) Options() checker.Options { //nolint:gocritic // value receiver 
 		ShowCookies:     c.ShowCookies,
 		ShowCORS:        c.ShowCORS,
 		FollowRedirects: c.FollowRedirects,
+		RedirectCheck:   c.RedirectCheck,
 	}
 }

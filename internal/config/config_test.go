@@ -10,7 +10,7 @@ import (
 )
 
 func TestDefaultMatchesCLIFlags(t *testing.T) {
-	want := Config{Workers: 10, Method: "GET", Timeout: 10, FollowRedirects: true, Theme: "system"}
+	want := Config{Workers: 10, Method: "GET", Timeout: 10, FollowRedirects: true, RedirectCheck: true, Theme: "system"}
 	if got := Default(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("Default() = %+v, want %+v", got, want)
 	}
@@ -35,6 +35,7 @@ func TestSaveLoadRoundTrip(t *testing.T) {
 	c.Theme = "dark"
 	c.Port = "8443"
 	c.ShowCORS = true
+	c.RedirectCheck = false
 	if err := Save(path, c); err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +62,7 @@ func TestLoadPartialFileKeepsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Workers != 25 || got.Method != "GET" || got.Timeout != 10 || !got.FollowRedirects {
+	if got.Workers != 25 || got.Method != "GET" || got.Timeout != 10 || !got.FollowRedirects || !got.RedirectCheck {
 		t.Fatalf("unexpected config %+v", got)
 	}
 }
@@ -180,7 +181,7 @@ func TestOptions(t *testing.T) {
 	c.Proxy = "http://p:1"
 	c.Cookie = "a=b"
 	o := c.Options()
-	if o.Method != "GET" || o.Workers != 10 || o.Timeout != 10 || !o.FollowRedirects {
+	if o.Method != "GET" || o.Workers != 10 || o.Timeout != 10 || !o.FollowRedirects || !o.RedirectCheck {
 		t.Fatalf("unexpected options %+v", o)
 	}
 	if !reflect.DeepEqual(o.CustomHeaders, c.Headers) || o.Port != "8443" || o.ProxyURL != "http://p:1" || o.Cookie != "a=b" {

@@ -273,6 +273,30 @@ func TestResolveConfigFollowFalseFromFile(t *testing.T) {
 	}
 }
 
+func TestResolveConfigRedirectCheck(t *testing.T) {
+	cfg, err := resolveWith(t, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.RedirectCheck {
+		t.Error("RedirectCheck = false by default, want true")
+	}
+	cfg, err = resolveWith(t, "redirect_check: true\n", "--no-redirect-check")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RedirectCheck {
+		t.Error("--no-redirect-check did not override the config file")
+	}
+	cfg, err = resolveWith(t, "redirect_check: false\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RedirectCheck {
+		t.Error("redirect_check: false in the file was ignored")
+	}
+}
+
 func TestResolveConfigFlagsNotValidated(t *testing.T) {
 	cfg, err := resolveWith(t, "", "-m", "OPTIONS", "-w", "0", "--port", "abc")
 	if err != nil {

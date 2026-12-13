@@ -262,6 +262,12 @@ func (sc ConfigScreen) Render(cx *core.Scope) core.Node {
 				func(c *config.Config, v bool) { c.FollowRedirects = v },
 			),
 			toggle(
+				"cfg-redirect-check",
+				func() string { return locales.CfgRedirectCheck(cx) },
+				func() bool { return get().RedirectCheck },
+				func(c *config.Config, v bool) { c.RedirectCheck = v },
+			),
+			toggle(
 				"cfg-disable-ssl",
 				func() string { return locales.CfgDisableSSL(cx) },
 				func() bool { return get().DisableSSL },

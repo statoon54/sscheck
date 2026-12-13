@@ -139,6 +139,17 @@ func TestSaveErrorShown(t *testing.T) {
 	}
 }
 
+func TestRedirectCheckToggleSaves(t *testing.T) {
+	path := tempConfig(t)
+	app := openConfig(t, path)
+	app.Press("id:cfg-redirect-check")
+	app.Press("id:cfg-save")
+	app.WaitFor("text:Configuration saved", 5*time.Second)
+	if mustLoad(t, path).RedirectCheck {
+		t.Error("redirect_check still true after switching it off")
+	}
+}
+
 func TestHeadersEditable(t *testing.T) {
 	path := tempConfig(t)
 	app := openConfig(t, path)

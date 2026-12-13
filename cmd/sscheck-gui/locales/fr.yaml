@@ -38,6 +38,7 @@ cfgTimeout: Délai (secondes)
 cfgPort: Port
 cfgProxy: Proxy
 cfgFollow: Suivre les redirections
+cfgRedirectCheck: Vérifier la redirection HTTP vers HTTPS
 cfgDisableSSL: Désactiver la vérification TLS
 cfgCookie: Cookie
 cfgHeaders: En-têtes personnalisés

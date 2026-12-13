@@ -52,7 +52,7 @@ var scoreTable = map[string]rule{
 	"hsts-not-implemented":                                             {-20, "HSTS missing"},
 	ruleHSTSInvalid:                                                    {-20, "HSTS header invalid"},
 	"hsts-not-implemented-no-https":                                    {-20, "HSTS not implemented, no HTTPS"},
-	"hsts-invalid-cert":                                                {-20, "HSTS with invalid certificate"},
+	ruleHSTSInvalidCert:                                                {-20, "HSTS with invalid certificate"},
 	"sri-implemented-and-all-scripts-loaded-securely":                  {5, "SRI implemented, all scripts loaded securely"},
 	"sri-implemented-and-external-scripts-loaded-securely":             {5, "SRI present (bonus)"},
 	"sri-not-implemented-response-not-html":                            {0, "SRI not implemented, response not HTML"},

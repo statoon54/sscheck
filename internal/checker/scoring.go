@@ -25,13 +25,18 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 	}
 	sc.add(cspRule(cspValue, cspReportOnly, page.cspMetas, isHTTPS))
 
+	// Redirection scoring: one result per site, when the check ran
+	if result.redirectRule != "" {
+		sc.add(result.redirectRule)
+	}
+
 	// Cookie scoring: one result per site, as Observatory's cookies test
 	hstsHeader := getHeaderByName(result.PresentHeaders, "Strict-Transport-Security")
 	hstsValue, hstsPresent := "", hstsHeader != nil
 	if hstsPresent {
 		hstsValue = hstsHeader.Value
 	}
-	if id := cookieRule(result.Cookies, hstsPasses(hstsValue, hstsPresent, isHTTPS)); id != "" {
+	if id := cookieRule(result.Cookies, hstsPasses(hstsValue, hstsPresent, isHTTPS) && !result.certInvalid); id != "" {
 		sc.add(id)
 	}
 
@@ -56,9 +61,13 @@ func applyObservatoryScoring(result *Result, isHTTPS bool, htmlContent string, r
 
 	// HSTS scoring: one result per site, as Observatory's strict-transport-security test
 	hstsID := hstsRule(hstsValue, hstsPresent, isHTTPS)
+	if result.certInvalid && isHTTPS {
+		// Upstream checks the certificate chain right after the HTTPS presence.
+		hstsID = ruleHSTSInvalidCert
+	}
 	sc.add(hstsID)
 	// Preload bonus (applied only if score >= 90); the list lookup comes later.
-	if hstsID != ruleHSTSInvalid && isHTTPS && hstsPresent {
+	if hstsID != ruleHSTSInvalid && hstsID != ruleHSTSInvalidCert && isHTTPS && hstsPresent {
 		value := strings.ToLower(hstsValue)
 		if strings.Contains(value, "preload") && strings.Contains(value, "includesubdomains") {
 			sc.add("hsts-preloaded")
@@ -387,7 +396,7 @@ func hstsPasses(value string, present, https bool) bool {
 // test (strict-transport-security.js v1.7.2) for the header received on the
 // final response; present is false when there is no header. Like upstream,
 // a max-age without digits parses as NaN and counts as long enough, and
-// the certificate chain is not verified here (hsts-invalid-cert is not emitted).
+// the certificate check (hsts-invalid-cert) is done by the caller.
 func hstsRule(value string, present, https bool) string {
 	switch {
 	case !https:
@@ -419,9 +428,10 @@ func hstsRule(value string, present, https bool) string {
 }
 
 const (
-	ruleHSTSInvalid    = "hsts-header-invalid"
-	ruleHSTSLongEnough = "hsts-implemented-max-age-at-least-six-months"
-	valueCrossOrigin   = "cross-origin"
+	ruleHSTSInvalid     = "hsts-header-invalid"
+	ruleHSTSInvalidCert = "hsts-invalid-cert"
+	ruleHSTSLongEnough  = "hsts-implemented-max-age-at-least-six-months"
+	valueCrossOrigin    = "cross-origin"
 )
 
 // observatoryHSTSMinMaxAge is Observatory's six months (15768000 is exact, but many sites use 15552000).

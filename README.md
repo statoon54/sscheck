@@ -95,6 +95,7 @@ Flags:
   -i, --interactive          Run in interactive mode with TUI
   -j, --json                 Output results in JSON format
   -m, --method string        HTTP method to use (GET, HEAD, POST, PUT, DELETE) (default "GET")
+      --no-redirect-check    Skip the HTTP to HTTPS redirection check
       --no-summary           Disable score summary table
   -p, --port string          Set a custom port to connect to
       --proxy string         Set a proxy (e.g., http://127.0.0.1:8080)
@@ -242,6 +243,7 @@ workers: 10            # concurrent workers, 1-100
 timeout: 10            # request timeout in seconds, 1-300
 method: GET            # GET, HEAD, POST, PUT or DELETE
 follow_redirects: true
+redirect_check: true   # HTTP to HTTPS redirection check (one more request per host)
 disable_ssl: false     # skip TLS certificate validation
 port: ""               # custom port, empty or 1-65535
 proxy: ""              # http://, https:// or socks5:// URL

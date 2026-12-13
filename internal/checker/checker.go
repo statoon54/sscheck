@@ -36,6 +36,7 @@ type Options struct {
 	ShowCORS        bool
 	ShowRedirection bool
 	FollowRedirects bool
+	RedirectCheck   bool
 }
 
 // Result contains the analysis result for a target
@@ -57,16 +58,36 @@ type Result struct {
 	Score          int              `json:"score"`
 	Grade          string           `json:"grade"`
 	ScoreRules     []ScoreRule      `json:"score_rules,omitempty"`
+
+	// certInvalid is set when the HTTPS certificate was not trusted and the
+	// request was repeated without verification, as Observatory does.
+	certInvalid bool
+	// redirectRule is the Observatory rule ID of the HTTP to HTTPS redirection
+	// check, empty when the check did not run.
+	redirectRule string
 }
 
 // Checker is the main security header checker
 type Checker struct {
 	client *http.Client
-	opts   *Options
+	// insecure repeats a request whose certificate was not trusted; nil when
+	// verification is already disabled.
+	insecure *http.Client
+	opts     *Options
 }
 
 // New creates a new Checker instance
 func New(opts *Options) *Checker {
+	c := &Checker{opts: opts, client: newClient(opts, opts.DisableSSL)}
+	if !opts.DisableSSL {
+		c.insecure = newClient(opts, true)
+	}
+	return c
+}
+
+// newClient builds an HTTP client from the options; skipVerify turns off the
+// certificate verification.
+func newClient(opts *Options, skipVerify bool) *http.Client {
 	transport := &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout:   time.Duration(opts.Timeout) * time.Second,
@@ -79,7 +100,7 @@ func New(opts *Options) *Checker {
 		MaxIdleConnsPerHost:   10,
 	}
 
-	if opts.DisableSSL {
+	if skipVerify {
 		transport.TLSClientConfig = &tls.Config{
 			InsecureSkipVerify: true,
 		} // #nosec G402 -- User explicitly requested to disable SSL verification
@@ -103,10 +124,7 @@ func New(opts *Options) *Checker {
 		}
 	}
 
-	return &Checker{
-		opts:   opts,
-		client: client,
-	}
+	return client
 }
 
 // CheckAll checks multiple targets concurrently
@@ -177,8 +195,8 @@ func readHTML(resp *http.Response) (content string, asHTML bool) {
 }
 
 // doRequestWithFallback makes an HTTP request with automatic fallback to GET if HEAD fails
-func (c *Checker) doRequestWithFallback(target string) (*http.Response, error) {
-	resp, err := c.doRequest(target, c.opts.Method)
+func (c *Checker) doRequestWithFallback(client *http.Client, target string) (*http.Response, error) {
+	resp, err := c.doRequest(client, target, c.opts.Method)
 	if err != nil {
 		return nil, err
 	}
@@ -192,14 +210,24 @@ func (c *Checker) doRequestWithFallback(target string) (*http.Response, error) {
 				fmt.Printf("Failed to close response body: %v\n", err)
 			}
 		}()
-		return c.doRequest(target, methodGet)
+		return c.doRequest(client, target, methodGet)
 	}
 
 	return resp, nil
 }
 
+// setBaseHeaders sets the headers every request of the checker carries.
+func setBaseHeaders(req *http.Request) {
+	req.Header.Set(
+		"User-Agent",
+		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+	)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.5")
+}
+
 // doRequest creates and executes an HTTP request with the specified method
-func (c *Checker) doRequest(target, method string) (*http.Response, error) {
+func (c *Checker) doRequest(client *http.Client, target, method string) (*http.Response, error) {
 	parsed, err := url.Parse(target)
 	if err != nil {
 		return nil, fmt.Errorf("invalid target URL: %w", err)
@@ -221,13 +249,7 @@ func (c *Checker) doRequest(target, method string) (*http.Response, error) {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	// Set default headers
-	req.Header.Set(
-		"User-Agent",
-		"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-	)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
-	req.Header.Set("Accept-Language", "en-US,en;q=0.5")
+	setBaseHeaders(req)
 
 	// Set cookie if provided
 	if c.opts.Cookie != "" {
@@ -239,7 +261,7 @@ func (c *Checker) doRequest(target, method string) (*http.Response, error) {
 		req.Header.Set(k, v)
 	}
 
-	resp, err := c.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
 	}
@@ -265,7 +287,13 @@ func (c *Checker) Check(target string) *Result {
 	}
 
 	// Make request with fallback to GET if HEAD fails
-	resp, err := c.doRequestWithFallback(target)
+	resp, err := c.doRequestWithFallback(c.client, target)
+	if err != nil && c.insecure != nil && isCertError(err) {
+		// Observatory goes on without verification and scores the certificate.
+		if resp, err = c.doRequestWithFallback(c.insecure, target); err == nil {
+			result.certInvalid = true
+		}
+	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Request failed: %v", err)
 		return result
@@ -429,6 +457,14 @@ func (c *Checker) Check(target string) *Result {
 	var asHTML bool
 	if resp.Request.Method == methodGet {
 		htmlContent, asHTML = readHTML(resp)
+	}
+
+	// HTTP to HTTPS redirection: a separate request, so only for a target
+	// reachable on the default ports.
+	if c.opts.RedirectCheck && c.opts.Port == "" {
+		if parsed, err := url.Parse(target); err == nil && parsed.Port() == "" {
+			result.redirectRule = c.checkRedirection(parsed.Host)
+		}
 	}
 
 	// Apply final scoring adjustments based on collected data

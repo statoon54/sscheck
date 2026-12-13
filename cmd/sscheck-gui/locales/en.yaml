@@ -98,6 +98,7 @@ cfgProxy:
   message: Proxy
   description: Configuration field, the URL of the proxy to go through.
 cfgFollow: Follow redirects
+cfgRedirectCheck: Check the HTTP to HTTPS redirection
 cfgDisableSSL: Disable TLS verification
 cfgCookie: Cookie
 cfgHeaders: Custom headers
