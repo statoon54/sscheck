@@ -299,9 +299,12 @@ sumKpiAverage:
 sumKpiBest:
   message: "Best site"
   description: "Label of the tile naming the best site."
+sumKpiAverageSub:
+  message: "average of {count, plural, one {# reached site} other {# reached sites}}"
+  description: "Under the average score: how many sites it is the average of."
 sumKpiBestSub:
-  message: "{score, number} pts · {grade}"
-  description: "Under the best site: its score and grade."
+  message: "{score, number} pts"
+  description: "Under the best site, beside its grade badge: its score."
 sumKpiPriority:
   message: "To handle first"
   description: "Label of the tile counting the sites graded D or lower."
@@ -330,8 +333,23 @@ sumAttentionOpen:
   message: "Open details of {site}"
   description: "Names a flagged site's row for assistive technology."
 sumProblems:
-  message: "Missing: {names}"
-  description: "The main headers a flagged site lacks."
+  message: "{count, number} missing: {names}"
+  description: "How many headers a flagged site lacks, then the first of them."
+sumUnreachable:
+  message: "Unreachable: {cause}"
+  description: "A site that could not be scanned, with the last part of the error."
+sumPodiumTitle:
+  message: "Podium"
+  description: "Title of the panel of the three best sites."
+sumMedalGold:
+  message: "Gold medal"
+  description: "Names the medal of the best site for assistive technology."
+sumMedalSilver:
+  message: "Silver medal"
+  description: "Names the medal of the second best site for assistive technology."
+sumMedalBronze:
+  message: "Bronze medal"
+  description: "Names the medal of the third best site for assistive technology."
 sumPoints:
   message: "{score, number} pts"
   description: "A flagged site's score when it lacks no header."

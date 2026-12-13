@@ -61,23 +61,6 @@ func TestAttentionTooltips(t *testing.T) {
 	app.WaitFor("text:http://old.example/", time.Second)
 }
 
-func TestAttentionProblemsTooltipListsAll(t *testing.T) {
-	var missing []checker.HeaderInfo
-	for _, n := range []string{"A", "B", "C", "D", "E"} {
-		missing = append(missing, checker.HeaderInfo{Name: n})
-	}
-	app := startScanApp(t, tempConfig(t), reporting([]*checker.Result{
-		{Target: "bad.example", Grade: "F", Score: 5, StatusCode: 200, MissingHeaders: missing}}))
-	runScan(app, "bad.example")
-	app.WaitUntil(5*time.Second, func() bool { return strings.Contains(app.Find("id:progress").Text, "Done") })
-	app.Press("id:nav-summary")
-	if got := textsOf(app.Find("id:attention-problems-0")); strings.Contains(got, "D") {
-		t.Errorf("the row names every header: %q", got)
-	}
-	app.Hover("id:attention-problems-0")
-	app.WaitFor("text:Missing: A, B, C, D, E", time.Second)
-}
-
 func TestLinkFailureIsToasted(t *testing.T) {
 	app := scanned(t)
 	app.OpenURL = func(string) bool { return false }

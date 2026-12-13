@@ -3,6 +3,7 @@ package main
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/xuri/excelize/v2"
 
+	"github.com/statoon54/sscheck/internal/checker"
 	"github.com/statoon54/sscheck/internal/config"
 	"github.com/statoon54/sscheck/internal/export"
 )
@@ -45,11 +47,13 @@ func TestSummaryKPIs(t *testing.T) {
 		t.Errorf("total:\n%s", textsOf(app.Find("id:kpi-total")))
 	}
 	avg := app.Find("id:kpi-average")
-	if !hasLine(avg, "63") || !hasLine(avg, "C+") {
+	if !hasLine(avg, "63") || !hasLine(avg, "C+") || !hasLine(avg, "average of 5 reached sites") {
 		t.Errorf("average:\n%s", textsOf(avg))
 	}
-	if !hasLine(app.Find("id:kpi-best"), "github.com") {
-		t.Errorf("best:\n%s", textsOf(app.Find("id:kpi-best")))
+	// The best site's grade is a badge, as everywhere else.
+	best := app.Find("id:kpi-best")
+	if !hasLine(best, "github.com") || !hasLine(best, "A+") || !hasLine(best, "100 pts") {
+		t.Errorf("best:\n%s", textsOf(best))
 	}
 	if !hasLine(app.Find("id:kpi-priority"), "2") {
 		t.Errorf("priority:\n%s", textsOf(app.Find("id:kpi-priority")))
@@ -85,7 +89,8 @@ func TestSummaryAttention(t *testing.T) {
 	if a < 0 || a > b || b > c {
 		t.Fatalf("attention order wrong:\n%s", list)
 	}
-	if !strings.Contains(list, "dial tcp: no such host") {
+	// An unreachable site shows the cause, not Go's whole error chain.
+	if !strings.Contains(list, "Unreachable: no such host") {
 		t.Errorf("error not shown:\n%s", list)
 	}
 	if strings.Contains(list, "github.com") {
@@ -259,5 +264,60 @@ func TestRescanClearsExportError(t *testing.T) {
 	app.Settle()
 	if app.Exists("id:export-error") {
 		t.Error("the last export's error stays after a new scan")
+	}
+}
+
+func TestSummaryPodium(t *testing.T) {
+	app := scanned(t)
+	app.Press("id:nav-summary")
+	for i, want := range []struct{ rank, site, grade, points string }{
+		{"1", "github.com", "A+", "100 pts"},
+		{"2", "mozilla.org", "A", "85 pts"},
+		{"3", "example.org", "B", "60 pts"},
+	} {
+		step := app.Find("id:podium-" + strconv.Itoa(i))
+		for _, line := range []string{want.rank, want.site, want.grade, want.points} {
+			if !hasLine(step, line) {
+				t.Errorf("podium %d lacks %q:\n%s", i, line, textsOf(step))
+			}
+		}
+	}
+	if app.Exists("id:podium-3") {
+		t.Error("more than three sites on the podium")
+	}
+	// Each step carries its medal, named for assistive technology.
+	if l := app.Find("id:podium-medal-0").Props.Label; l != "Gold medal" {
+		t.Errorf("first medal label = %q", l)
+	}
+	app.Press("id:podium-1")
+	if d := textsOf(app.Find("id:detail")); !strings.Contains(d, "mozilla.org") {
+		t.Errorf("detail of the pressed site not shown:\n%s", d)
+	}
+}
+
+// TestSummaryAttentionHasNoTooltip checks that a flagged site's problems
+// fit on their line, with how many headers it lacks, and no bubble.
+func TestSummaryAttentionHasNoTooltip(t *testing.T) {
+	missing := func(names ...string) []checker.HeaderInfo {
+		var out []checker.HeaderInfo
+		for _, n := range names {
+			out = append(out, checker.HeaderInfo{Name: n})
+		}
+		return out
+	}
+	results := []*checker.Result{{Target: "bad.example", Score: 0, Grade: "F",
+		MissingHeaders: missing("Content-Security-Policy", "Strict-Transport-Security", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy")}}
+	app := startScanApp(t, tempConfig(t), reporting(results))
+	runScan(app, "bad.example")
+	app.WaitFor("id:row-0", 5*time.Second)
+	app.Press("id:nav-summary")
+	p := textsOf(app.Find("id:attention-problems-0"))
+	if p != "5 missing: Content-Security-Policy, Strict-Transport-Security, X-Frame-Options …" {
+		t.Errorf("problems = %q", p)
+	}
+	app.Hover("id:attention-problems-0")
+	app.Settle()
+	if n := len(app.QueryMounted("text:Missing: Content-Security-Policy, Strict-Transport-Security, X-Frame-Options, Referrer-Policy, Permissions-Policy")); n != 0 {
+		t.Error("hovering the problems shows the whole list in a tooltip")
 	}
 }

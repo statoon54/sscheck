@@ -75,6 +75,7 @@ func (sc SummaryScreen) Render(cx *core.Scope) core.Node {
 				core.View{Style: core.Style{Direction: core.Row, Gap: 16}, Children: []core.Node{
 					gradesPanel(cx, sum), missingPanel(cx, sum),
 				}},
+				podiumPanel(cx, s, sum),
 				attentionPanel(cx, s, sum),
 			}},
 		}}
@@ -89,26 +90,33 @@ func kpis(cx *core.Scope, sum *core.Memo[report.Summary]) core.Node {
 		return func() string { v := sum.Get(); return f(&v) }
 	}
 	return core.View{Style: core.Style{Direction: core.Row, Gap: 12, FlexShrink: core.NoShrink}, Children: []core.Node{
-		kpi{id: "kpi-total", label: locales.SumKpiTotal(cx),
+		&kpi{id: "kpi-total", label: locales.SumKpiTotal(cx),
 			value: of(func(v *report.Summary) string { return strconv.Itoa(v.Total) }),
 			sub:   of(func(v *report.Summary) string { return locales.SumKpiTotalSub(cx, v.OK, v.Errors) })},
-		kpi{id: "kpi-average", label: locales.SumKpiAverage(cx), value: of(avgText),
-			grade: of(func(v *report.Summary) string { return v.AverageGrade })},
-		kpi{id: "kpi-best", label: locales.SumKpiBest(cx), mono: true,
+		&kpi{id: "kpi-average", label: locales.SumKpiAverage(cx), value: of(avgText),
+			grade: of(func(v *report.Summary) string { return v.AverageGrade }),
+			sub:   of(func(v *report.Summary) string { return locales.SumKpiAverageSub(cx, v.OK) })},
+		&kpi{id: "kpi-best", label: locales.SumKpiBest(cx), mono: true,
 			value: of(func(v *report.Summary) string {
 				if v.Best == nil {
 					return "–"
 				}
-				return v.Best.Target
+				return hostOf(v.Best.Target)
 			}),
 			sub: of(func(v *report.Summary) string {
 				if v.Best == nil {
 					return ""
 				}
-				return locales.SumKpiBestSub(cx, v.Best.Score, v.Best.Grade)
+				return locales.SumKpiBestSub(cx, v.Best.Score)
+			}),
+			subGrade: of(func(v *report.Summary) string {
+				if v.Best == nil {
+					return ""
+				}
+				return v.Best.Grade
 			})},
 		// The priority tile's number takes the warning color.
-		kpi{id: "kpi-priority", label: locales.SumKpiPriority(cx),
+		&kpi{id: "kpi-priority", label: locales.SumKpiPriority(cx),
 			value: of(func(v *report.Summary) string { return strconv.Itoa(priorityCount(v)) }),
 			sub:   of(func(v *report.Summary) string { return locales.SumKpiPrioritySub(cx, priorityCount(v)) }),
 			color: func() core.Color { return themeColor(cx, "warn") }},
@@ -132,17 +140,30 @@ func priorityCount(v *report.Summary) int {
 	return n
 }
 
-// kpi is one indicator tile.
+// kpi is one indicator tile, its lines centered: a label, a big value with
+// an optional grade badge, and a line under it with an optional badge too.
 type kpi struct {
-	id, label  string
-	value, sub func() string
-	grade      func() string
-	mono       bool
-	color      func() core.Color
+	id, label       string
+	value, sub      func() string
+	grade, subGrade func() string
+	mono            bool
+	color           func() core.Color
+}
+
+// gradeChip is the badge of the grade grade returns, rebuilt when it
+// changes, or nothing while it is empty.
+func gradeChip(grade func() string) core.Node {
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		g := grade()
+		if g == "" {
+			return core.View{}
+		}
+		return chip(cx, g, g)
+	})
 }
 
 // Render implements core.Node.
-func (k kpi) Render(cx *core.Scope) core.Node {
+func (k *kpi) Render(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	valueColor := colors.Text
 	if k.color != nil {
@@ -155,25 +176,30 @@ func (k kpi) Render(cx *core.Scope) core.Node {
 		}
 		return st
 	}
-	value := []core.Node{core.Text{ContentFunc: k.value, MaxLines: 1, StyleFunc: big}}
+	value := []core.Node{core.Text{ContentFunc: k.value, MaxLines: 1, Style: core.Style{FlexShrink: core.Shrink(1)}, StyleFunc: big}}
 	if k.grade != nil {
-		value = append(value, core.Show{When: func() bool { return k.grade() != "" }, Then: func(cx *core.Scope) core.Node {
-			return chip(cx, k.grade(), k.grade())
-		}})
+		value = append(value, gradeChip(k.grade))
 	}
+	line := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 8, MaxWidth: core.Pct(100)}
 	kids := []core.Node{
-		core.Text{Content: k.label, StyleFunc: func() core.Style {
-			return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold})
+		core.Text{Content: k.label, MaxLines: 1, StyleFunc: func() core.Style {
+			return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), FontWeight: ui.Bold, TextAlign: core.TextAlignCenter})
 		}},
-		core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: value},
+		core.View{Style: line, Children: value},
 	}
 	if k.sub != nil {
-		kids = append(kids, core.Text{ContentFunc: k.sub, StyleFunc: func() core.Style {
-			return ui.TypeCaption.Merge(core.Style{Color: colors.Muted()})
+		sub := []core.Node{}
+		if k.subGrade != nil {
+			sub = append(sub, gradeChip(k.subGrade))
+		}
+		sub = append(sub, core.Text{ContentFunc: k.sub, MaxLines: 1, StyleFunc: func() core.Style {
+			return ui.TypeCaption.Merge(core.Style{Color: colors.Muted(), TextAlign: core.TextAlignCenter})
 		}})
+		kids = append(kids, core.View{Style: line.Merge(core.Style{Gap: 6}), Children: sub})
 	}
 	return core.View{TestID: k.id,
-		Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 4, Padding: core.All(14), CornerRadius: 8},
+		Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), Gap: 6, Padding: core.All(14), CornerRadius: 8,
+			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		StyleFunc: func() core.Style {
 			return core.Style{Background: themeColor(cx, "inset")}
 		},
@@ -181,7 +207,7 @@ func (k kpi) Render(cx *core.Scope) core.Node {
 }
 
 // panelOf is a titled box of the summary.
-func panelOf(cx *core.Scope, testID, title string, kids ...core.Node) core.Node {
+func panelOf(cx *core.Scope, testID, title string, kids ...core.Node) core.View {
 	colors := ui.ColorsOf(cx)
 	head := core.Text{Content: title, Role: core.RoleHeader, StyleFunc: func() core.Style {
 		return ui.TypeTitle.Merge(core.Style{Color: colors.Text()})
@@ -300,7 +326,7 @@ func attentionRow(cx *core.Scope, s *State, i int, r *checker.Result) core.Node 
 	var problems core.Node
 	if r.Error != "" {
 		badge = chip(cx, "–", "")
-		problems = core.Text{Content: r.Error, MaxLines: 1, StyleFunc: func() core.Style {
+		problems = core.Text{Content: locales.SumUnreachable(cx, errorCause(r.Error)), MaxLines: 1, StyleFunc: func() core.Style {
 			return ui.TypeBody.Merge(core.Style{Color: themeColor(cx, "err")})
 		}}
 	} else {
@@ -320,14 +346,15 @@ func attentionRow(cx *core.Scope, s *State, i int, r *checker.Result) core.Node 
 		OnPress:   open,
 		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(6, 8), CornerRadius: 6}.Merge(pointer),
 		Children: []core.Node{
-			badge,
+			// The badges share a column, so D+ and F line up.
+			core.View{Style: core.Style{Width: core.Pt(44), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter}, Children: []core.Node{badge}},
 			// The sites share a column wide enough for most addresses, so the
 			// problems line up; the link is only as wide as its address.
 			core.View{Style: core.Style{Direction: core.Row, Width: core.Pct(28), FlexShrink: core.Shrink(2), MinWidth: core.Pt(0)},
 				Children: []core.Node{
 					siteLink(cx, s, fmt.Sprintf("attention-link-%d", i), r.Target, siteURL(r)),
 				}},
-			core.View{TestID: fmt.Sprintf("attention-problems-%d", i), Tooltip: tooltip(cx, func() string { return problemsFull(cx, r) }),
+			core.View{TestID: fmt.Sprintf("attention-problems-%d", i),
 				Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0)},
 				Children: []core.Node{problems}},
 		}}
@@ -344,20 +371,101 @@ func problemsOf(cx *core.Scope, r *checker.Result) string {
 	if more := len(names) - len(shown); more > 0 {
 		out += " …"
 	}
-	return locales.SumProblems(cx, out)
+	return locales.SumProblems(cx, len(names), out)
 }
 
-// problemsFull names every header a site lacks: what problemsOf cuts short,
-// or the error of a site that could not be reached.
-func problemsFull(cx *core.Scope, r *checker.Result) string {
-	if r.Error != "" {
-		return r.Error
+// hostOf is a target without its scheme, short enough for a tile: the
+// whole address is in the podium and the site's detail.
+func hostOf(target string) string {
+	if _, rest, ok := strings.Cut(target, "://"); ok {
+		return strings.TrimSuffix(rest, "/")
 	}
-	names := missingNames(r)
-	if len(names) == 0 {
-		return locales.SumPoints(cx, r.Score)
+	return target
+}
+
+// errorCause is the last part of a scan error, what went wrong in the end:
+// "no such host" of `Request failed: … Get "https://x": dial tcp: lookup x:
+// no such host`. The whole error stays in the site's detail.
+func errorCause(err string) string {
+	if i := strings.LastIndex(err, ": "); i >= 0 && i+2 < len(err) {
+		return err[i+2:]
 	}
-	return locales.SumProblems(cx, strings.Join(names, ", "))
+	return err
+}
+
+// medals are the theme colors and names of the podium's three steps.
+var medals = [3]struct {
+	color string
+	name  func(*core.Scope) string
+}{
+	{"gold", locales.SumMedalGold},
+	{"silver", locales.SumMedalSilver},
+	{"bronze", locales.SumMedalBronze},
+}
+
+// podiumPanel shows the three best sites side by side, each with its
+// medal; pressing one opens its detail in the Results screen.
+func podiumPanel(cx *core.Scope, s *State, sum *core.Memo[report.Summary]) core.Node {
+	steps := core.Dynamic(func(cx *core.Scope) core.Node {
+		podium := sum.Get().Podium
+		kids := make([]core.Node, 0, len(medals))
+		for i := range medals {
+			if i < len(podium) {
+				kids = append(kids, podiumStep(cx, s, i, podium[i]))
+			} else { // an empty place keeps the others at their width
+				kids = append(kids, core.View{Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0)}})
+			}
+		}
+		return core.View{TestID: "podium", Style: core.Style{Direction: core.Row, Gap: 12}, Children: kids}
+	})
+	return core.Show{When: func() bool { return len(sum.Get().Podium) > 0 }, Then: func(cx *core.Scope) core.Node {
+		// In the screen's column the panel keeps the height of its steps.
+		panel := panelOf(cx, "podium-panel", locales.SumPodiumTitle(cx), steps)
+		panel.Style.FlexGrow, panel.Style.FlexBasis = 0, core.Length{}
+		return panel
+	}}
+}
+
+// podiumStep is one of the three best sites: its medal with its rank, its
+// address, its grade badge and its score.
+func podiumStep(cx *core.Scope, s *State, i int, r *checker.Result) core.Node {
+	colors := ui.ColorsOf(cx)
+	m := medals[i]
+	medal := core.View{TestID: fmt.Sprintf("podium-medal-%d", i), Accessible: true, Label: m.name(cx),
+		Style: core.Style{Width: core.Pt(36), Height: core.Pt(36), CornerRadius: 18, FlexShrink: core.NoShrink,
+			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, BorderWidth: 2},
+		StyleFunc: func() core.Style {
+			return core.Style{Background: themeColor(cx, m.color), BorderColor: colors.Background()}
+		},
+		Children: []core.Node{core.Text{Content: strconv.Itoa(i + 1), StyleFunc: func() core.Style {
+			return ui.TypeTitle.Merge(core.Style{Color: themeColor(cx, "medalfg"), FontWeight: ui.Bold})
+		}}}}
+	open := func(core.PressEvent) {
+		if at := slices.Index(s.Results.GetUntracked(), r); at >= 0 {
+			s.Row.Set(at)
+			s.Page.Set(pageResults)
+		}
+	}
+	return core.View{TestID: fmt.Sprintf("podium-%d", i), Role: core.RoleButton, Focusable: func() bool { return true },
+		LabelFunc: func() string { return locales.SumAttentionOpen(cx, r.Target) },
+		OnPress:   open,
+		Style: core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Direction: core.Row,
+			AlignItems: core.AlignCenter, Gap: 12, Padding: core.Symmetric(10, 12), CornerRadius: 8, BorderWidth: 1}.Merge(pointer),
+		StyleFunc: func() core.Style { return core.Style{Background: colors.Background(), BorderColor: colors.Border()} },
+		Children: []core.Node{
+			medal,
+			core.View{Style: core.Style{Gap: 6, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}, Children: []core.Node{
+				core.View{Style: core.Style{Direction: core.Row, MinWidth: core.Pt(0)}, Children: []core.Node{
+					siteLink(cx, s, fmt.Sprintf("podium-link-%d", i), r.Target, siteURL(r)),
+				}},
+				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+					chip(cx, r.Grade, r.Grade),
+					core.Text{Content: locales.SumPoints(cx, r.Score), StyleFunc: func() core.Style {
+						return ui.TypeBody.Merge(core.Style{Color: colors.Muted()})
+					}},
+				}},
+			}},
+		}}
 }
 
 // missingNames are the names of the headers a site lacks.

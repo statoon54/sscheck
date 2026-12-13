@@ -257,7 +257,7 @@ Controls:
 
 ## Desktop GUI
 
-`sscheck-gui` is a native desktop app (macOS, Windows, Linux) built with [NSGo](https://nsgo.dev). It has four screens: **Import** (open a text file or paste a list of servers, one per line, duplicates are ignored), **Configuration** (every scan option, saved to the shared config file), **Results** (live progress, a table with a detail panel for the selected server) and **Summary** (key figures, grade distribution, most frequent missing headers, sites needing attention). The theme is **System**, **Light** or **Dark**.
+`sscheck-gui` is a native desktop app (macOS, Windows, Linux) built with [NSGo](https://nsgo.dev). It has four screens: **Import** (open a text file or paste a list of servers, one per line, duplicates are ignored), **Configuration** (every scan option, saved to the shared config file), **Results** (live progress, a table with a detail panel for the selected server) and **Summary** (key figures, grade distribution, most frequent missing headers, a podium of the three best sites, sites needing attention). The theme is **System**, **Light** or **Dark**.
 
 | Light | Dark |
 | ----- | ---- |
@@ -281,7 +281,7 @@ A long header value, such as a Content-Security-Policy, is cut to three lines in
 
 ![Header value window](docs/images/gui-value.png)
 
-**Summary**: key figures, grade distribution and sites needing attention.
+**Summary**: key figures, grade distribution, the podium of the three best sites and the sites needing attention.
 
 ![Summary screen](docs/images/gui-summary.png)
 

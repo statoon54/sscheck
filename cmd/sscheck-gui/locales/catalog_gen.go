@@ -378,12 +378,14 @@ var Parameters = map[string][]string{
 	"ResRedirLine":       {"from", "to", "hops"},
 	"SumSubtitle":        {"date"},
 	"SumKpiTotalSub":     {"ok", "errors"},
-	"SumKpiBestSub":      {"score", "grade"},
+	"SumKpiAverageSub":   {"count"},
+	"SumKpiBestSub":      {"score"},
 	"SumKpiPrioritySub":  {"count"},
 	"SumGradeTip":        {"grade", "count"},
 	"SumMissingCount":    {"sites", "total"},
 	"SumAttentionOpen":   {"site"},
-	"SumProblems":        {"names"},
+	"SumProblems":        {"count", "names"},
+	"SumUnreachable":     {"cause"},
 	"SumPoints":          {"score"},
 	"ExportDone":         {"path"},
 	"ExportError":        {"reason"},
@@ -425,12 +427,14 @@ type Translation struct {
 	ResRedirLine       func(from string, to string, hops int) string
 	SumSubtitle        func(date string) string
 	SumKpiTotalSub     func(ok int, errors int) string
-	SumKpiBestSub      func(score int, grade string) string
+	SumKpiAverageSub   func(count int) string
+	SumKpiBestSub      func(score int) string
 	SumKpiPrioritySub  func(count int) string
 	SumGradeTip        func(grade string, count int) string
 	SumMissingCount    func(sites int, total int) string
 	SumAttentionOpen   func(site string) string
-	SumProblems        func(names string) string
+	SumProblems        func(count int, names string) string
+	SumUnreachable     func(cause string) string
 	SumPoints          func(score int) string
 	ExportDone         func(path string) string
 	ExportError        func(reason string) string
@@ -542,6 +546,10 @@ const (
 	textSumMissingTitle
 	textSumAttentionTitle
 	textSumAttentionNone
+	textSumPodiumTitle
+	textSumMedalGold
+	textSumMedalSilver
+	textSumMedalBronze
 	textToastClose
 	textResFilterLabel
 	textResFilterPlaceholder
@@ -660,6 +668,10 @@ var keyOfText = [numTexts]string{
 	"sumMissingTitle",
 	"sumAttentionTitle",
 	"sumAttentionNone",
+	"sumPodiumTitle",
+	"sumMedalGold",
+	"sumMedalSilver",
+	"sumMedalBronze",
 	"toastClose",
 	"resFilterLabel",
 	"resFilterPlaceholder",
@@ -674,7 +686,7 @@ var keyOfText = [numTexts]string{
 }
 
 // textsEn are the messages without arguments in en.
-var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsCheck the HTTP to HTTPS redirectionCheck the HSTS preload list (sends each domain to hstspreload.org)Off by default. When on, each scanned domain is sent to hstspreload.org, a third party.Disable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.CloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.View whole valueCopyCopiedClose",
+var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationResultsSummaryToggle sidebarResize sidebarThemeLightDarkImport serversOpen a text file or paste a list, one server per line.Open a file…Clear the listPaste serversOne server per line,Add to the listServers to scanOpen a .txt file or paste addresses on the left.SystemExecutionConnectionRequestDisplayWorkersHTTP methodTimeout (seconds)PortProxyFollow redirectsCheck the HTTP to HTTPS redirectionCheck the HSTS preload list (sends each domain to hstspreload.org)Off by default. When on, each scanned domain is sent to hstspreload.org, a third party.Disable TLS verificationCookieCustom headersHeader nameHeader valueAdd a headerInformation disclosureCache headersDeprecated headersCookiesCORSScore tableThemeUnsaved changesDefault valuesSaveConfiguration savedMust be between 1 and 100Must be between 1 and 300 secondsMust be HEAD, GET, POST, PUT or DELETEMust be empty or between 1 and 65535Must be an http, https or socks5 URL with a hostA header name must not be emptyMust be system, light or darkScan results, one server per row.Run againExport to Excel…Scan progressSiteStatusScoreGradeMissingErrorNo scan yet — import serversSelect a site to see its details.Site detailsScan resultsPresentMissingRules appliedInformation disclosureCache headersCookiesCORSRedirectionNoneSecurenot SecureHttpOnlynot HttpOnlyno SameSiteAllow-Credentials: trueEnds on HTTPSDoes not end on HTTPSOverview of the scanned serversSite detailsNo scan yet — import serversScan in progress…Servers scannedAverage scoreBest siteTo handle firstGrade distributionMost frequent missing headersPoints of attentionNothing to flag.PodiumGold medalSilver medalBronze medalCloseFilter the sitesFilter sites…Grade shownAllErrorsNo site matches the filter.View whole valueCopyCopiedClose",
 	[]uint16{
 		7, 22, 6, 13, 7, 7, 14, 14, 5, 5, 4, 14, 54, 14, 14, 13,
 		20, 15, 15, 48, 6, 9, 10, 7, 7, 7, 11, 17, 4, 5, 16, 35,
@@ -682,11 +694,12 @@ var textsEn = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRes
 		14, 4, 19, 25, 33, 38, 36, 48, 31, 29, 33, 9, 18, 13, 4, 6,
 		5, 5, 7, 5, 30, 33, 12, 12, 7, 7, 13, 22, 13, 7, 4, 11,
 		4, 6, 10, 8, 12, 11, 23, 13, 21, 31, 12, 30, 19, 15, 13, 9,
-		15, 18, 29, 19, 16, 5, 16, 15, 11, 3, 6, 27, 16, 4, 6, 5,
+		15, 18, 29, 19, 16, 6, 10, 12, 12, 5, 16, 15, 11, 3, 6, 27,
+		16, 4, 6, 5,
 	})
 
 // textsFr are the messages without arguments in fr.
-var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsVérifier la redirection HTTP vers HTTPSVérifier la liste de préchargement HSTS (envoie chaque domaine à hstspreload.org)Désactivé par défaut. Une fois activé, chaque domaine analysé est envoyé à hstspreload.org, un service tiers.Désactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.FermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.Voir la valeur complèteCopierCopiéFermer",
+var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRésultatsRécapitulatifAfficher ou masquer la barre latéraleRedimensionner la barre latéraleThèmeClairSombreImporter des serveursOuvrez un fichier texte ou collez une liste, un serveur par ligne.Ouvrir un fichier…Vider la listeColler des serveursUn serveur par ligne,Ajouter à la listeServeurs à analyserOuvrez un fichier .txt ou collez des adresses à gauche.SystèmeExécutionConnexionRequêteAffichageWorkersMéthode HTTPDélai (secondes)PortProxySuivre les redirectionsVérifier la redirection HTTP vers HTTPSVérifier la liste de préchargement HSTS (envoie chaque domaine à hstspreload.org)Désactivé par défaut. Une fois activé, chaque domaine analysé est envoyé à hstspreload.org, un service tiers.Désactiver la vérification TLSCookieEn-têtes personnalisésNom de l'en-têteValeur de l'en-têteAjouter un en-têteDivulgation d'informationsEn-têtes de cacheEn-têtes obsolètesCookiesCORSTableau des scoresThèmeModifications non enregistréesValeurs par défautEnregistrerConfiguration enregistréeEntre 1 et 100Entre 1 et 300 secondesHEAD, GET, POST, PUT ou DELETEVide, ou entre 1 et 65535URL http, https ou socks5 avec un hôteLe nom d'un en-tête ne doit pas être videSystème, clair ou sombreRésultats de l'analyse, un serveur par ligne.Relancer l'analyseExporter vers Excel…Progression de l'analyseSiteStatutScoreNoteManquantsErreurAucune analyse — importez des serveursSélectionnez un site pour voir son détail.Détail du siteRésultats de l'analysePrésentsManquantsRègles appliquéesDivulgation d'informationsEn-têtes de cacheCookiesCORSRedirectionAucunSecuresans SecureHttpOnlysans HttpOnlysans SameSiteAllow-Credentials : trueFinit en HTTPSNe finit pas en HTTPSVue d'ensemble des serveurs analysésDétail par siteAucune analyse — importez des serveursAnalyse en cours…Serveurs analysésScore moyenMeilleur siteÀ traiter en prioritéRépartition des notesEn-têtes manquants les plus fréquentsPoints d'attentionRien à signaler.PodiumMédaille d'orMédaille d'argentMédaille de bronzeFermerFiltrer les sitesFiltrer les sites…Note affichéeToutesErreursAucun site ne correspond au filtre.Voir la valeur complèteCopierCopiéFermer",
 	[]uint16{
 		7, 22, 6, 13, 10, 14, 38, 33, 6, 5, 6, 21, 66, 20, 14, 19,
 		21, 19, 20, 56, 8, 10, 9, 8, 9, 7, 13, 17, 4, 5, 23, 40,
@@ -694,7 +707,8 @@ var textsFr = i18n.NewTexts("sscheckSecurity Headers CheckImportConfigurationRé
 		19, 11, 26, 14, 23, 30, 25, 39, 43, 25, 46, 18, 22, 24, 4, 6,
 		5, 4, 9, 6, 40, 44, 15, 23, 9, 9, 19, 26, 18, 7, 4, 11,
 		5, 6, 11, 8, 13, 13, 24, 14, 21, 37, 16, 40, 19, 18, 11, 13,
-		23, 22, 39, 18, 17, 6, 17, 20, 14, 6, 7, 35, 24, 6, 6, 6,
+		23, 22, 39, 18, 17, 6, 14, 18, 19, 6, 17, 20, 14, 6, 7, 35,
+		24, 6, 6, 6,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -848,6 +862,9 @@ func Supply(lang string, t Translation) {
 	if t.SumKpiTotalSub != nil {
 		s.SumKpiTotalSub = t.SumKpiTotalSub
 	}
+	if t.SumKpiAverageSub != nil {
+		s.SumKpiAverageSub = t.SumKpiAverageSub
+	}
 	if t.SumKpiBestSub != nil {
 		s.SumKpiBestSub = t.SumKpiBestSub
 	}
@@ -865,6 +882,9 @@ func Supply(lang string, t Translation) {
 	}
 	if t.SumProblems != nil {
 		s.SumProblems = t.SumProblems
+	}
+	if t.SumUnreachable != nil {
+		s.SumUnreachable = t.SumUnreachable
 	}
 	if t.SumPoints != nil {
 		s.SumPoints = t.SumPoints
@@ -2623,28 +2643,70 @@ func SumKpiBest(cx *core.Scope) string { return textFor(cx, textSumKpiBest) }
 // SumKpiBest is the package's SumKpiBest in the language of msgs.
 func (msgs Messages) SumKpiBest() string { return msgs.text(textSumKpiBest) }
 
-// SumKpiBestSub says "{score, number} pts · {grade}"
+// SumKpiAverageSub says "average of {count, plural, one {# reached site} other {# reached sites}}"
 // in the language the app shows under cx.
 //
-// Under the best site: its score and grade.
-func SumKpiBestSub(cx *core.Scope, score int, grade string) string {
-	return For(cx).SumKpiBestSub(score, grade)
-}
+// Under the average score: how many sites it is the average of.
+func SumKpiAverageSub(cx *core.Scope, count int) string { return For(cx).SumKpiAverageSub(count) }
 
-// SumKpiBestSub is the package's SumKpiBestSub in the language of msgs.
-func (msgs Messages) SumKpiBestSub(score int, grade string) string {
+// SumKpiAverageSub is the package's SumKpiAverageSub in the language of msgs.
+func (msgs Messages) SumKpiAverageSub(count int) string {
 	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiBestSub(score, grade))
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiAverageSub(count))
 	}
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if f := supplied[lang].SumKpiBestSub; f != nil {
-			return f(score, grade)
+		if f := supplied[lang].SumKpiAverageSub; f != nil {
+			return f(count)
 		}
 		switch lang {
 		case "", "en":
-			return msgs.arg(i18n.FormatNumber("en", float64(score))) + " pts · " + msgs.arg(grade)
+			var b strings.Builder
+			b.WriteString("average of ")
+			switch i18n.Cardinal("en", float64(count)) {
+			case i18n.One:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" reached site")
+			default:
+				b.WriteString(msgs.arg(i18n.FormatNumber("en", float64(count))))
+				b.WriteString(" reached sites")
+			}
+			return b.String()
 		case "fr":
-			return i18n.FormatNumber("fr", float64(score)) + " pts · " + grade
+			var b strings.Builder
+			b.WriteString("moyenne ")
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString("du site joignable")
+			default:
+				b.WriteString("des ")
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" sites joignables")
+			}
+			return b.String()
+		}
+	}
+}
+
+// SumKpiBestSub says "{score, number} pts"
+// in the language the app shows under cx.
+//
+// Under the best site, beside its grade badge: its score.
+func SumKpiBestSub(cx *core.Scope, score int) string { return For(cx).SumKpiBestSub(score) }
+
+// SumKpiBestSub is the package's SumKpiBestSub in the language of msgs.
+func (msgs Messages) SumKpiBestSub(score int) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumKpiBestSub(score))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumKpiBestSub; f != nil {
+			return f(score)
+		}
+		switch lang {
+		case "", "en":
+			return msgs.arg(i18n.FormatNumber("en", float64(score))) + " pts"
+		case "fr":
+			return i18n.FormatNumber("fr", float64(score)) + " pts"
 		}
 	}
 }
@@ -2830,29 +2892,102 @@ func (msgs Messages) SumAttentionOpen(site string) string {
 	}
 }
 
-// SumProblems says "Missing: {names}"
+// SumProblems says "{count, number} missing: {names}"
 // in the language the app shows under cx.
 //
-// The main headers a flagged site lacks.
-func SumProblems(cx *core.Scope, names string) string { return For(cx).SumProblems(names) }
+// How many headers a flagged site lacks, then the first of them.
+func SumProblems(cx *core.Scope, count int, names string) string {
+	return For(cx).SumProblems(count, names)
+}
 
 // SumProblems is the package's SumProblems in the language of msgs.
-func (msgs Messages) SumProblems(names string) string {
+func (msgs Messages) SumProblems(count int, names string) string {
 	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumProblems(names))
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumProblems(count, names))
 	}
 	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
 		if f := supplied[lang].SumProblems; f != nil {
-			return f(names)
+			return f(count, names)
 		}
 		switch lang {
 		case "", "en":
-			return "Missing: " + msgs.arg(names)
+			return msgs.arg(i18n.FormatNumber("en", float64(count))) + " missing: " + msgs.arg(names)
 		case "fr":
-			return "Manque : " + names
+			var b strings.Builder
+			switch i18n.Cardinal("fr", float64(count)) {
+			case i18n.One:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" manquant")
+			default:
+				b.WriteString(i18n.FormatNumber("fr", float64(count)))
+				b.WriteString(" manquants")
+			}
+			b.WriteString(" : ")
+			b.WriteString(names)
+			return b.String()
 		}
 	}
 }
+
+// SumUnreachable says "Unreachable: {cause}"
+// in the language the app shows under cx.
+//
+// A site that could not be scanned, with the last part of the error.
+func SumUnreachable(cx *core.Scope, cause string) string { return For(cx).SumUnreachable(cause) }
+
+// SumUnreachable is the package's SumUnreachable in the language of msgs.
+func (msgs Messages) SumUnreachable(cause string) string {
+	if i18n.IsPseudo(msgs.lang) {
+		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.SumUnreachable(cause))
+	}
+	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
+		if f := supplied[lang].SumUnreachable; f != nil {
+			return f(cause)
+		}
+		switch lang {
+		case "", "en":
+			return "Unreachable: " + msgs.arg(cause)
+		case "fr":
+			return "Injoignable : " + cause
+		}
+	}
+}
+
+// SumPodiumTitle says "Podium"
+// in the language the app shows under cx.
+//
+// Title of the panel of the three best sites.
+func SumPodiumTitle(cx *core.Scope) string { return textFor(cx, textSumPodiumTitle) }
+
+// SumPodiumTitle is the package's SumPodiumTitle in the language of msgs.
+func (msgs Messages) SumPodiumTitle() string { return msgs.text(textSumPodiumTitle) }
+
+// SumMedalGold says "Gold medal"
+// in the language the app shows under cx.
+//
+// Names the medal of the best site for assistive technology.
+func SumMedalGold(cx *core.Scope) string { return textFor(cx, textSumMedalGold) }
+
+// SumMedalGold is the package's SumMedalGold in the language of msgs.
+func (msgs Messages) SumMedalGold() string { return msgs.text(textSumMedalGold) }
+
+// SumMedalSilver says "Silver medal"
+// in the language the app shows under cx.
+//
+// Names the medal of the second best site for assistive technology.
+func SumMedalSilver(cx *core.Scope) string { return textFor(cx, textSumMedalSilver) }
+
+// SumMedalSilver is the package's SumMedalSilver in the language of msgs.
+func (msgs Messages) SumMedalSilver() string { return msgs.text(textSumMedalSilver) }
+
+// SumMedalBronze says "Bronze medal"
+// in the language the app shows under cx.
+//
+// Names the medal of the third best site for assistive technology.
+func SumMedalBronze(cx *core.Scope) string { return textFor(cx, textSumMedalBronze) }
+
+// SumMedalBronze is the package's SumMedalBronze in the language of msgs.
+func (msgs Messages) SumMedalBronze() string { return msgs.text(textSumMedalBronze) }
 
 // SumPoints says "{score, number} pts"
 // in the language the app shows under cx.

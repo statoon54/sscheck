@@ -11,6 +11,9 @@ import (
 // FamilyLabels are the grade families, in Summary.Families order.
 var FamilyLabels = [5]string{"A", "B", "C", "D", "F"}
 
+// podiumSize is how many sites Summary.Podium holds.
+const podiumSize = 3
+
 // HeaderCount is the number of sites missing a given header.
 type HeaderCount struct {
 	Name  string
@@ -19,7 +22,10 @@ type HeaderCount struct {
 
 // Summary holds the aggregates of a scan.
 type Summary struct {
-	Best         *checker.Result
+	Best *checker.Result
+	// Podium is the three best reached sites, best first; ties keep the
+	// order of the scan. It is shorter when fewer sites were reached.
+	Podium       []*checker.Result
 	AverageGrade string
 	TopMissing   []HeaderCount
 	Attention    []*checker.Result
@@ -65,6 +71,14 @@ func Summarize(results []*checker.Result) Summary {
 			missing[h.Name]++
 		}
 	}
+
+	for _, r := range results {
+		if r != nil && r.Error == "" {
+			s.Podium = append(s.Podium, r)
+		}
+	}
+	sort.SliceStable(s.Podium, func(i, j int) bool { return s.Podium[i].Score > s.Podium[j].Score })
+	s.Podium = s.Podium[:min(len(s.Podium), podiumSize)]
 
 	if s.OK > 0 {
 		s.AverageScore = sum / s.OK

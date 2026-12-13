@@ -1,6 +1,7 @@
 package report
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/statoon54/sscheck/internal/checker"
@@ -101,5 +102,29 @@ func TestSummarizeAllErrors(t *testing.T) {
 	}
 	if len(s.Attention) != 2 {
 		t.Errorf("attention = %d", len(s.Attention))
+	}
+}
+
+func TestSummarizePodium(t *testing.T) {
+	s := Summarize(example())
+	var got []string
+	for _, r := range s.Podium {
+		got = append(got, r.Target)
+	}
+	want := []string{"github.com", "https://intranet.univ-lille.fr", "google.com"}
+	if !slices.Equal(got, want) {
+		t.Errorf("podium = %q, want %q", got, want)
+	}
+	if s.Best != s.Podium[0] {
+		t.Error("the best site is not first on the podium")
+	}
+	// Ties keep the scan order, as Best does; fewer than three sites give a
+	// shorter podium.
+	tie := Summarize([]*checker.Result{res("a", 80), res("b", 90), res("c", 90)})
+	if len(tie.Podium) != 3 || tie.Podium[0].Target != "b" || tie.Podium[1].Target != "c" || tie.Best.Target != "b" {
+		t.Errorf("tie podium = %v", tie.Podium)
+	}
+	if one := Summarize([]*checker.Result{res("a", 80), errRes("b", "x")}); len(one.Podium) != 1 {
+		t.Errorf("podium of one site = %v", one.Podium)
 	}
 }
