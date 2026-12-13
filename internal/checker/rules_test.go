@@ -3,6 +3,7 @@ package checker
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -88,4 +89,20 @@ func TestScorerDefersBonuses(t *testing.T) {
 		}()
 		(&scorer{result: &Result{}}).add("no-such-rule")
 	})
+}
+
+func TestReadmeListsEveryRule(t *testing.T) {
+	raw, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme := string(raw)
+	for id, r := range scoreTable {
+		if r.Modifier == 0 {
+			continue
+		}
+		if !strings.Contains(readme, "`"+id+"`") {
+			t.Errorf("README.md does not list the rule `%s` (%+d)", id, r.Modifier)
+		}
+	}
 }

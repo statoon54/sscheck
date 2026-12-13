@@ -74,6 +74,38 @@ sscheck -i https://example.com
 sscheck --hfile targets.txt
 ```
 
+### Example output
+
+A scan of a local test server (`python3 -m http.server`-like, with a `Content-Security-Policy` and an `X-Content-Type-Options` header only; the port is explicit, so the redirection check is skipped). Colors are not shown:
+
+```text
+$ sscheck http://127.0.0.1:8089
+[*] Analyzing headers of http://127.0.0.1:8089
+[*] Effective URL: http://127.0.0.1:8089
+
+[*] Header X-Content-Type-Options is present! (Value: nosniff)
+[*] Header Content-Security-Policy is present!
+Value:
+	default-src: 'self'
+
+[!] Security header missing: X-Frame-Options
+[!] Security header missing: Referrer-Policy
+[...]
+
+[+] 2 security header(s) present
+[-] 9 security header(s) missing
+📊 Observatory Score: 60 | Grade: C+
+
+ 📋 APPLIED SCORING RULES
+
+ Penalties:
+   • HSTS not implemented, no HTTPS: -20
+   • X-Frame-Options missing: -20
+
+ Bonuses not applied (score < 90):
+   • CSP implemented with no unsafe sources: +5
+```
+
 ### Options
 
 ```bash
@@ -81,29 +113,30 @@ Usage:
   sscheck [targets...] [flags]
 
 Flags:
-  -c, --cookie string        Set cookies for the request
-      --config string        Path to the YAML config file (default: user config dir)
-      --cookies              Display cookie security analysis
-      --cors                 Display CORS configuration analysis
-  -k, --deprecated           Display deprecated headers
-  -d, --disable-ssl          Disable SSL/TLS certificate validation
-  -f, --follow               Follow redirects (default true)
-  -H, --header stringArray   Add custom headers (format: 'Header: value')
-      --hfile string         Load a list of hosts from a file
-  -h, --help                 help for sscheck
-  -I, --info                 Display information disclosure headers
-  -i, --interactive          Run in interactive mode with TUI
-  -j, --json                 Output results in JSON format
-  -m, --method string        HTTP method to use (GET, HEAD, POST, PUT, DELETE) (default "GET")
-      --hsts-preload-check   Check the HSTS preload list (sends each domain to hstspreload.org)
-      --no-redirect-check    Skip the HTTP to HTTPS redirection check
-      --no-summary           Disable score summary table
-  -p, --port string          Set a custom port to connect to
-      --proxy string         Set a proxy (e.g., http://127.0.0.1:8080)
-  -t, --timeout int          Request timeout in seconds (default 10)
-  -w, --workers int          Number of concurrent workers (default 10)
-  -x, --cache                Display caching headers
-      --xlsx string          Write the results to an Excel (.xlsx) file
+  -x, --cache[=true|false]                Display caching headers
+      --config string                     Path to the YAML config file (default: user config dir)
+  -c, --cookie string                     Set cookies for the request
+      --cookies[=true|false]              Analyze cookies for security issues (cookies are scored in every scan)
+      --cors[=true|false]                 Analyze CORS configuration (typically on APIs)
+  -k, --deprecated[=true|false]           Display deprecated headers
+  -d, --disable-ssl[=true|false]          Disable SSL/TLS certificate validation
+  -f, --follow[=true|false]               Follow redirects (default true)
+  -H, --header stringArray                Add custom headers (format: 'Header: value')
+  -h, --help[=true|false]                 help for sscheck
+      --hfile string                      Load a list of hosts from a file
+      --hsts-preload-check[=true|false]   Check the HSTS preload list (sends each domain to hstspreload.org)
+  -I, --info[=true|false]                 Display information disclosure headers
+  -i, --interactive[=true|false]          Run in interactive mode with TUI
+  -j, --json[=true|false]                 Output results in JSON format
+  -m, --method string                     HTTP method to use (GET, HEAD, POST, PUT, DELETE) (default "GET")
+      --no-redirect-check[=true|false]    Skip the HTTP to HTTPS redirection check
+      --no-summary[=true|false]           Disable score summary table
+  -p, --port string                       Set a custom port to connect to
+      --proxy string                      Set a proxy (e.g., http://127.0.0.1:8080)
+  -t, --timeout int                       Request timeout in seconds (default 10)
+  -v, --version[=true|false]              version for sscheck
+  -w, --workers int                       Number of concurrent workers (default 10)
+      --xlsx string                       Write the results to an Excel (.xlsx) file
 ```
 
 ### Examples
@@ -212,6 +245,24 @@ Controls:
 | ----- | ---- |
 | ![sscheck-gui, light theme](docs/images/gui-light.png) | ![sscheck-gui, dark theme](docs/images/gui-dark.png) |
 
+Each screen of the app (light theme):
+
+**Import**: paste or open the list of servers to scan.
+
+![Import screen](docs/images/gui-import.png)
+
+**Configuration**: every scan option, including the HTTP to HTTPS redirection check and the opt-in HSTS preload list lookup.
+
+![Configuration screen](docs/images/gui-config.png)
+
+**Results**: the table of sites with, for the selected one, its headers and its score breakdown.
+
+![Results screen](docs/images/gui-results.png)
+
+**Summary**: key figures, grade distribution and sites needing attention.
+
+![Summary screen](docs/images/gui-summary.png)
+
 ```bash
 # Run the app with hot reload (from a clone of the repository)
 make gui-dev
@@ -244,7 +295,7 @@ workers: 10            # concurrent workers, 1-100
 timeout: 10            # request timeout in seconds, 1-300
 method: GET            # GET, HEAD, POST, PUT or DELETE
 follow_redirects: true
-redirect_check: true   # HTTP to HTTPS redirection check (one more request per host; a scan can take up to about twice the timeout)
+redirect_check: true   # HTTP to HTTPS redirection check (one more request, to port 80, per host; see the time bound below)
 hsts_preload_check: false # opt-in: sends each scanned domain to hstspreload.org (a third party) to read the HSTS preload list
 disable_ssl: false     # skip TLS certificate validation
 port: ""               # custom port, empty or 1-65535
@@ -269,7 +320,9 @@ Every key is optional: a missing key keeps its default, and unknown keys are ign
 
 **HSTS preload list (opt-in, sends data to a third party).** With `--hsts-preload-check` (config `hsts_preload_check`, GUI toggle), every scanned domain is sent to `https://hstspreload.org/api/v2/status` to learn whether it is in Chromium's preload list, as Observatory does with its own copy of the list. It is the only feature that sends the scanned domains to a third party, which is why it is off by default; nothing is sent otherwise. A preloaded site gets `hsts-preloaded` (+5) whatever its header says, even with an untrusted certificate, and its HTTP to HTTPS redirections are scored `redirection-all-redirects-preloaded` when every host of the chain is preloaded. The lookup uses the proxy and the timeout, never the `cookie` or the custom `headers`, and answers are cached for the run. If hstspreload.org does not answer, there is no bonus and the HSTS header shows "preload status unavailable". IP addresses are never sent.
 
-**Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. Through an `https://` proxy, certificate errors are never retried without verification (the proxy would not be verified either). With `--disable-ssl`, certificates are not judged at all and credentials are sent as before.
+**Time bound.** Each phase of a scan is limited by the timeout: the request(s) to the site, the redirection check (when on, which is the default) and the HSTS preload lookup (when on). A scan can therefore last about twice the timeout by default, and about three times the timeout with `--hsts-preload-check`, when the site is slow in every phase; a retry (HEAD to GET fallback, repeat after an untrusted certificate) is a further request of the first phase.
+
+**Untrusted certificates.** Like Observatory, a site whose HTTPS certificate is not trusted is still scored (with the `hsts-invalid-cert` rule, -20): the request is repeated without verification and the error is shown (`certificate_error` in JSON). That repeated request, and the redirection check's unverified run, never send the `cookie` or the custom `headers`. Through an `https://` proxy, certificate errors are never retried without verification (the proxy would not be verified either). With `--disable-ssl`, certificates are not judged at all and credentials are sent as before. `--disable-ssl` concerns the scanned sites only: the lookup of hstspreload.org always verifies its certificate, so behind a proxy that intercepts TLS the lookup fails and the HSTS header shows "preload status unavailable".
 
 ## Excel export
 
@@ -299,34 +352,86 @@ sscheck performs in-depth security analysis inspired by [Mozilla Observatory](ht
 
 ### Mozilla Observatory Scoring System
 
-Each target receives a **score (0-145+)** and a **grade (A+ to F)** based on security header implementation:
+Each target receives a **score** and a **grade (A+ to F)**. sscheck follows the scoring of [Mozilla HTTP Observatory v1.7.2](https://github.com/mdn/mdn-http-observatory/tree/v1.7.2) (`src/grader/charts.js`), the engine behind the MDN Observatory. The copy of its score table kept in the repository is compared with upstream every week by a GitHub workflow (`tools/observatory-watch`), which opens an issue when they differ.
 
-#### Baseline Score
+#### How the score is computed
 
-- Starting score: **100 points**
+- The starting score is **100 points**.
+- Every rule below adds its modifier. Each Observatory test gives one result per site.
+- **Bonuses (positive modifiers) are only granted when the score is 90 or more after all penalties.** Below 90 they are listed as not applied.
+- The score never goes below 0. The grade scale is unchanged (see below).
+- Rules with a modifier of 0 are not listed in the results.
+- `html-not-parseable` is not implemented: Go's HTML parser accepts any document, as the parser of Observatory does.
 
-#### Penalties (reduced score)
+#### Rules
 
-- Missing CSP: **-25**
-- CSP with `unsafe-inline` in script-src: **-20**
-- CSP with `unsafe-eval`: **-10**
-- Missing HSTS (on HTTPS): **-20**
-- HSTS max-age < 6 months: **-10**
-- Missing X-Content-Type-Options: **-5**
-- Missing X-Frame-Options: **-20**
-- Invalid headers: **-5 to -20**
-- Session cookie without Secure flag: **-40**
-- Session cookie without HttpOnly: **-30**
-- Non-session cookies without Secure: **-5 to -20**
-- CORS wildcard with credentials (CRITICAL): **-50**
+| Observatory ID | Points | Meaning |
+| -------------- | ------ | ------- |
+| `csp-implemented-with-no-unsafe-default-src-none` | +10 | CSP with no unsafe source and `default-src 'none'` |
+| `csp-implemented-with-no-unsafe` | +5 | CSP with no unsafe source |
+| `csp-implemented-with-insecure-scheme-in-passive-content-only` | -10 | `http:` allowed in passive content only (for example `img-src`) |
+| `csp-implemented-with-unsafe-eval` | -10 | `unsafe-eval` |
+| `csp-implemented-with-unsafe-inline` | -20 | `unsafe-inline` in script-src (or default-src) |
+| `csp-implemented-with-insecure-scheme` | -20 | `http:` or `ftp:` allowed in active content |
+| `csp-header-invalid` | -25 | CSP header invalid |
+| `csp-not-implemented` | -25 | CSP missing |
+| `csp-not-implemented-but-reporting-enabled` | -25 | CSP missing, only `report-uri` or similar |
+| `hsts-preloaded` | +5 | Site on the HSTS preload list (or, without lookup, `preload` and `includeSubDomains`) |
+| `hsts-implemented-max-age-less-than-six-months` | -10 | HSTS `max-age` below 6 months |
+| `hsts-not-implemented` | -20 | HSTS missing on HTTPS |
+| `hsts-header-invalid` | -20 | HSTS header invalid |
+| `hsts-not-implemented-no-https` | -20 | HTTP site, no HTTPS |
+| `hsts-invalid-cert` | -20 | Certificate not trusted (HSTS not counted) |
+| `redirection-off-host-from-http` | -5 | HTTP redirects to another host first |
+| `redirection-not-to-https-on-initial-redirection` | -10 | First redirection not to HTTPS |
+| `redirection-not-to-https` | -20 | Redirection chain does not end on HTTPS |
+| `redirection-missing` | -20 | HTTP does not redirect to HTTPS |
+| `redirection-invalid-cert` | -20 | Certificate not trusted on the redirect |
+| `cookies-secure-with-httponly-sessions-and-samesite` | +5 | Cookies Secure, session cookies HttpOnly, SameSite set |
+| `cookies-without-secure-flag-but-protected-by-hsts` | -5 | Cookie without Secure, HSTS enabled |
+| `cookies-session-without-secure-flag-but-protected-by-hsts` | -10 | Session cookie without Secure, HSTS enabled |
+| `cookies-without-secure-flag` | -20 | Cookie without Secure |
+| `cookies-samesite-flag-invalid` | -20 | SameSite value invalid |
+| `cookies-anticsrf-without-samesite-flag` | -20 | Anti-CSRF cookie without SameSite |
+| `cookies-session-without-httponly-flag` | -30 | Session cookie without HttpOnly |
+| `cookies-session-without-secure-flag` | -40 | Session cookie without Secure |
+| `cross-origin-resource-sharing-implemented-with-universal-access` | -50 | CORS wildcard with credentials |
+| `referrer-policy-private` | +5 | Private Referrer-Policy |
+| `referrer-policy-unsafe` | -5 | Unsafe Referrer-Policy |
+| `referrer-policy-header-invalid` | -5 | Referrer-Policy invalid |
+| `sri-implemented-and-all-scripts-loaded-securely` | +5 | SRI used, all scripts loaded securely |
+| `sri-implemented-and-external-scripts-loaded-securely` | +5 | SRI used, external scripts loaded securely |
+| `sri-not-implemented-but-external-scripts-loaded-securely` | -5 | External scripts over HTTPS without SRI |
+| `sri-implemented-but-external-scripts-not-loaded-securely` | -20 | SRI used, an external script not over HTTPS |
+| `sri-not-implemented-and-external-scripts-not-loaded-securely` | -50 | External scripts without SRI, not over HTTPS |
+| `x-content-type-options-not-implemented` | -5 | X-Content-Type-Options missing |
+| `x-content-type-options-header-invalid` | -5 | X-Content-Type-Options invalid |
+| `x-frame-options-implemented-via-csp` | +5 | CSP `frame-ancestors` |
+| `x-frame-options-sameorigin-or-deny` | +5 | X-Frame-Options `SAMEORIGIN` or `DENY` |
+| `x-frame-options-not-implemented` | -20 | X-Frame-Options missing |
+| `x-frame-options-header-invalid` | -20 | X-Frame-Options invalid |
+| `corp-implemented-with-same-origin` | +10 | CORP `same-origin` |
+| `corp-implemented-with-same-site` | +10 | CORP `same-site` |
+| `corp-header-invalid` | -5 | CORP invalid |
+| `coep-implemented-with-require-corp` | +10 | COEP `require-corp` |
+| `coep-implemented-with-credentialless` | +10 | COEP `credentialless` |
+| `coep-header-invalid` | -5 | COEP invalid |
+| `coop-implemented-with-same-origin` | +10 | COOP `same-origin` |
+| `coop-implemented-with-same-origin-allow-popups` | +10 | COOP `same-origin-allow-popups` |
+| `coop-implemented-with-noopener-allow-popups` | +10 | COOP `noopener-allow-popups` |
+| `coop-header-invalid` | -5 | COOP invalid |
 
-#### Bonuses (increased score)
+The rule IDs are the `id` of each entry of `score_rules` in the JSON output.
 
-- All cookies secure + HttpOnly + SameSite: **+5**
-- Private referrer policy (no-referrer, strict-origin, etc.): **+5**
-- HSTS preloaded (`hsts-preloaded`): **+5**, see the HSTS preload list below
-- X-Frame-Options present or CSP frame-ancestors: **+5**
-- Cross-Origin-Resource-Policy same-origin/same-site: **+10**
+#### Changes from earlier versions
+
+If you upgrade, expect these differences, and scores that move:
+
+- **Default method is GET** (it was HEAD), as Observatory does; the body of an HTML response is read, up to 2 MiB. Use `-m HEAD` for the old behaviour (no body, so no SRI and no `<meta>` policies).
+- **The HTTP to HTTPS redirection check is on by default**: one more request, to port 80, per host. Turn it off with `--no-redirect-check` (or `redirect_check: false`). A site with nothing on port 80, or scanned with `--port`, is never penalized for it.
+- **An invalid certificate no longer fails the scan.** The site is scored, with `hsts-invalid-cert` (-20) and the certificate error shown. No credentials (cookie, custom headers) are sent on the unverified retry, and there is no unverified retry through an `https://` proxy.
+- **The HSTS preload list lookup is opt-in** (`--hsts-preload-check`), see below.
+- Rules and modifiers follow Observatory v1.7.2. Typical shifts: a perfect site goes from 130 to 135, an HTTP site without any header from 50 to 30.
 
 #### Grade Scale
 
