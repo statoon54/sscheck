@@ -482,6 +482,8 @@ The score follows Observatory v1.7.2, with these known exceptions:
 - **The preload lookup is made only when the final URL is HTTPS** (Observatory looks the site up whenever it answers over HTTPS, even when its redirects end on an `http://` URL), and only with `--hsts-preload-check`.
 - **CORS is judged on the response of the scan, and only with `--cors`.** Observatory sends a preflight `OPTIONS` request with an `Origin` header.
 - **A redirect without a `Location` header ends the redirection chain** (Observatory requests a `/undefined` path).
+- **Cookies set during the redirect chain are recorded, not sent back.** Observatory's cookie jar sends them on the later hops, so a site whose redirects depend on a cookie (a cookie check, for example) can answer differently.
+- **No fallback to plain HTTP.** When the HTTPS request fails, sscheck reports the error; Observatory scores the site's HTTP answer instead.
 - **Cookies with invalid bytes** are dropped by Go's parser, which Observatory's cookie jar keeps; an invalid `SameSite` value is matched to cookies by name.
 - `html-not-parseable` is not implemented (see above).
 
